@@ -1,6 +1,6 @@
 import './style.css';
 import { Action, SystemNotice_Kind } from 'shared';
-import { ROOM_CODE_RE, cryptoAvailable, newRoomCode, openRoom, toBase64Url } from 'shared/crypto';
+import { ROOM_CODE_RE, cryptoAvailable, fromBase64Url, newRoom, openRoom, toBase64Url } from 'shared/crypto';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Net } from './net.js';
@@ -45,6 +45,16 @@ const session = store('sessionStorage');
 const KEY_TOKEN = 'accessToken';
 const KEY_NAME = 'name';
 const KEY_LAST_ROOM = 'lastRoom';
+// Rooms created on this device: code -> owner secret (proves "I'm the creator" to the server).
+const KEY_OWNED = 'ownedRooms';
+
+function ownedRooms() {
+  try {
+    return JSON.parse(local.get(KEY_OWNED) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
 
 // Per-tab id: survives reloads/reconnects, but two tabs are two different users.
 // (getRandomValues works outside secure contexts, unlike crypto.randomUUID.)
@@ -178,7 +188,12 @@ $('change-name').onclick = () => {
   showStep('name');
 };
 
-$('create').onclick = () => enterRoom(newRoomCode());
+$('create').onclick = async () => {
+  if (!cryptoAvailable()) return enterRoom('');
+  const { code, ownerSecret } = await newRoom();
+  local.set(KEY_OWNED, JSON.stringify({ ...ownedRooms(), [code]: ownerSecret }));
+  enterRoom(code);
+};
 $('join-open').onclick = () => {
   $('join-error').textContent = '';
   showStep('join');
@@ -214,8 +229,26 @@ async function enterRoom(code) {
   room.classList.remove('hidden');
   $('room-id').textContent = code;
   $('messages').replaceChildren();
-  net.enterRoom({ room: keys.roomId, name: await keys.encrypt('name', local.get(KEY_NAME)), clientId });
+  const ownerSecret = ownedRooms()[code];
+  net.enterRoom({
+    room: keys.roomId,
+    name: await keys.encrypt('name', local.get(KEY_NAME)),
+    clientId,
+    ownerProof: ownerSecret ? fromBase64Url(ownerSecret) : new Uint8Array(),
+  });
   wake();
+}
+
+// Only the room creator chooses the movie and controls playback (enforced by the server).
+let isOwner = false;
+function setOwner(owner) {
+  isOwner = owner;
+  room.classList.toggle('is-owner', owner);
+  $('seek').disabled = !owner;
+  $('placeholder-title').textContent = owner ? 'Фильм ещё не выбран' : 'Ждём фильм';
+  $('placeholder-sub').textContent = owner
+    ? 'Вставьте ссылку на файл Google Drive'
+    : 'Создатель комнаты скоро включит фильм';
 }
 
 function leaveRoom() {
@@ -226,6 +259,7 @@ function leaveRoom() {
   $('messages').replaceChildren();
   keys = null;
   myId = null;
+  setOwner(false);
   names.clear();
   emojiByTag.clear();
   sourceCache.clear();
@@ -275,7 +309,7 @@ async function tryDecrypt(field, blob, fallback) {
 
 async function learnUsers(list) {
   await Promise.all(list.map(async (u) => names.set(u.id, await tryDecrypt('name', u.name, UNKNOWN))));
-  return list.map((u) => ({ id: u.id, name: nameOf(u.id) }));
+  return list.map((u) => ({ id: u.id, name: nameOf(u.id), owner: u.owner }));
 }
 
 async function viewReactions(list) {
@@ -339,6 +373,7 @@ async function handle({ case: kind, value }) {
     case 'joined': {
       myId = value.you.id;
       apiKey = value.googleApiKey;
+      setOwner(value.you.owner);
       await learnUsers(value.known);
       renderUsers(await learnUsers(value.users));
       chat.reset(await Promise.all(value.history.map(viewMessage)));
@@ -422,7 +457,8 @@ function avatarEl(user) {
   el.className = 'avatar';
   el.style.setProperty('--hue', avatarHue(user.id));
   el.textContent = initials(user.name);
-  el.title = user.id === myId ? `${user.name} (вы)` : user.name;
+  el.classList.toggle('is-owner', !!user.owner);
+  el.title = `${user.name}${user.id === myId ? ' (вы)' : ''}${user.owner ? ' · создатель комнаты' : ''}`;
   return el;
 }
 
@@ -515,7 +551,7 @@ dialog.addEventListener('click', (e) => e.target === dialog && dialog.close('can
 // ---------- Player controls (actions go through the server, the player follows room state) ----------
 
 function togglePlay() {
-  if (!player.pb.src) return;
+  if (!player.pb.src || !isOwner) return;
   net.send('control', { action: player.pb.playing ? Action.PAUSE : Action.PLAY, pos: player.expected() });
 }
 
@@ -726,7 +762,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (isFs()) room.classList.remove('chat-hidden');
     chatInput.focus();
-  } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && player.pb.src) {
+  } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && player.pb.src && isOwner) {
     e.preventDefault();
     const pos = Math.max(0, player.expected() + (e.key === 'ArrowLeft' ? -10 : 10));
     net.send('control', { action: Action.SEEK, pos });

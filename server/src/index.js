@@ -57,7 +57,9 @@ const MAX_EMOJI_BYTES = 128;
 const MAX_HISTORY = 50;
 const MAX_KNOWN_USERS = 200;
 const MAX_REACTIONS_PER_MESSAGE = 20;
-const ROOM_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
+// "<16-char id>.<16-char owner commitment>", see shared/crypto.js
+const ROOM_ID_RE = /^[a-zA-Z0-9_-]{16}\.([a-zA-Z0-9_-]{16})$/;
+const OWNER_SECRET_BYTES = 32;
 const CLIENT_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 const TAG_RE = /^[a-zA-Z0-9_-]{16,64}$/;
 const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000;
@@ -97,7 +99,18 @@ function currentPos(pb, now = Date.now()) {
 }
 
 function userList(room) {
-  return [...room.members].map(({ id, name }) => ({ id, name }));
+  return [...room.members].map(({ id, name, owner }) => ({ id, name, owner }));
+}
+
+/**
+ * The room creator proves ownership with the secret whose SHA-256 prefix is embedded in
+ * the room id. Stateless: works after the room was cleaned up or the server restarted.
+ */
+function isOwnerProof(roomId, proof) {
+  if (!(proof instanceof Uint8Array) || proof.length !== OWNER_SECRET_BYTES) return false;
+  const commitment = Buffer.from(roomId.match(ROOM_ID_RE)[1], 'base64url');
+  const digest = createHash('sha256').update(proof).digest().subarray(0, commitment.length);
+  return timingSafeEqual(digest, commitment);
 }
 
 function remember(room, id, name) {
@@ -153,7 +166,7 @@ function handleMessage(ws, msg) {
   if (msg.case === 'join') {
     if (data.room) return;
     if (!data.authed) return send(ws, 'error', { msg: 'Нужен пароль доступа' });
-    const { room: roomId, name, clientId } = msg.value;
+    const { room: roomId, name, clientId, ownerProof } = msg.value;
     if (!ROOM_ID_RE.test(roomId)) return send(ws, 'error', { msg: 'Некорректный код комнаты' });
     if (!isBlob(name, MAX_NAME_BYTES)) return send(ws, 'error', { msg: 'Некорректное имя' });
 
@@ -162,12 +175,13 @@ function handleMessage(ws, msg) {
     data.room = room;
     data.id = CLIENT_ID_RE.test(clientId) && !idTaken ? clientId : randomUUID();
     data.name = name;
+    data.owner = isOwnerProof(roomId, ownerProof);
     room.members.add(data);
     remember(room, data.id, name);
     ws.subscribe(room.topic);
 
     send(ws, 'joined', {
-      you: { id: data.id, name },
+      you: { id: data.id, name, owner: data.owner },
       users: userList(room),
       history: room.history.map(wireMessage),
       playback: room.playback,
@@ -215,6 +229,7 @@ function handleMessage(ws, msg) {
     }
 
     case 'source': {
+      if (!data.owner) return send(ws, 'error', { msg: 'Выбирать фильм может только создатель комнаты' });
       const { source } = msg.value;
       if (!isBlob(source, MAX_SOURCE_BYTES)) return send(ws, 'error', { msg: 'Некорректный источник' });
       room.playback = { source, playing: false, pos: 0, at: Date.now() };
@@ -223,6 +238,7 @@ function handleMessage(ws, msg) {
     }
 
     case 'control': {
+      if (!data.owner) return send(ws, 'error', { msg: 'Управлять просмотром может только создатель комнаты' });
       const { action, pos } = msg.value;
       if (action !== Action.PLAY && action !== Action.PAUSE && action !== Action.SEEK) return;
       const pb = room.playback;

@@ -13,6 +13,7 @@ package wf;
 message User {
   string id = 1;
   bytes name = 2; // E2E
+  bool owner = 3; // room creator: the only one allowed to choose the movie
 }
 
 // Room playback state. `pos` is the position (seconds) at server time `at` (ms).
@@ -71,10 +72,13 @@ message Ping {
 }
 
 message Join {
-  string room = 1; // derived from the room code, reveals nothing about the key
+  // "<id>.<owner commitment>", both derived from the room code; reveals nothing about the key.
+  string room = 1;
   bytes name = 2; // E2E
   // Stable per-tab id so reactions and "my messages" survive reconnects.
   string client_id = 3;
+  // Creator only: the owner secret whose SHA-256 prefix is the commitment in `room`.
+  bytes owner_proof = 4;
 }
 
 message SendChat {

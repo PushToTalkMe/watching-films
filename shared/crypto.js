@@ -1,11 +1,17 @@
 // End-to-end encryption for room content (Web Crypto: browsers, Tauri webviews, Node 20+).
 //
-// Room code = 16 random bytes (128-bit secret) as base64url, 22 chars. It is shared only
-// between participants (inside the invite link's #fragment, never sent to the server).
-// From it, HKDF-SHA256 derives:
+// Room code = 16-byte room secret + 12-byte owner commitment, base64url, 38 chars. It is
+// shared only between participants (inside the invite link's #fragment, never sent to the
+// server). From the room secret, HKDF-SHA256 derives:
 //   - roomId  — what the server sees; one-way, reveals nothing about the key
 //   - aesKey  — AES-256-GCM for all content
 //   - tagKey  — HMAC-SHA256 for opaque reaction tags (server groups equal emoji blindly)
+//
+// Ownership: the creator keeps a random 32-byte owner secret on their device; the code
+// carries only SHA-256(ownerSecret)[0..12] (the commitment). Presenting the secret proves
+// "I created this room" to the server statelessly — it survives room cleanup and restarts.
+// The server-side room id includes the commitment, so a forged commitment just lands in
+// a different, empty room.
 //
 // Ciphertext format: [version=1][12-byte random IV][AES-GCM ciphertext + 16-byte tag].
 // Plaintext is padded to 32-byte blocks to hide exact lengths, and every value is bound
@@ -20,7 +26,11 @@ const SALT = 'pushtowatch/e2e/v1';
 const te = new TextEncoder();
 const td = new TextDecoder('utf-8', { fatal: true });
 
-export const ROOM_CODE_RE = /^[A-Za-z0-9_-]{22}$/;
+const SECRET_BYTES = 16;
+const COMMITMENT_BYTES = 12;
+const OWNER_SECRET_BYTES = 32;
+
+export const ROOM_CODE_RE = /^[A-Za-z0-9_-]{38}$/;
 
 export function toBase64Url(bytes) {
   let s = '';
@@ -39,8 +49,22 @@ export function cryptoAvailable() {
   return !!globalThis.crypto?.subtle;
 }
 
-export function newRoomCode() {
-  return toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+/** SHA-256 prefix of the owner secret, embedded in the room code. */
+export async function ownerCommitment(ownerSecret) {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', ownerSecret)).subarray(0, COMMITMENT_BYTES);
+}
+
+/**
+ * Creates a room. `code` is shared with participants; `ownerSecret` (base64url) stays on
+ * the creator's device and proves ownership when joining.
+ */
+export async function newRoom() {
+  const secret = crypto.getRandomValues(new Uint8Array(SECRET_BYTES));
+  const ownerSecret = crypto.getRandomValues(new Uint8Array(OWNER_SECRET_BYTES));
+  const code = new Uint8Array(SECRET_BYTES + COMMITMENT_BYTES);
+  code.set(secret);
+  code.set(await ownerCommitment(ownerSecret), SECRET_BYTES);
+  return { code: toBase64Url(code), ownerSecret: toBase64Url(ownerSecret) };
 }
 
 function pad(bytes) {
@@ -63,11 +87,14 @@ function unpad(bytes) {
  */
 export async function openRoom(code) {
   if (!ROOM_CODE_RE.test(code)) throw new Error('Некорректный код комнаты');
-  const secret = fromBase64Url(code);
+  const bytes = fromBase64Url(code);
+  const secret = bytes.subarray(0, SECRET_BYTES);
+  const commitment = bytes.subarray(SECRET_BYTES);
   const ikm = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits', 'deriveKey']);
   const hkdf = (info) => ({ name: 'HKDF', hash: 'SHA-256', salt: te.encode(SALT), info: te.encode(info) });
 
-  const roomId = toBase64Url(new Uint8Array(await crypto.subtle.deriveBits(hkdf('room-id'), ikm, 96)));
+  // 16 + "." + 16 chars; the server checks owner proofs against the part after the dot.
+  const roomId = `${toBase64Url(new Uint8Array(await crypto.subtle.deriveBits(hkdf('room-id'), ikm, 96)))}.${toBase64Url(commitment)}`;
   const aesKey = await crypto.subtle.deriveKey(hkdf('aes-256-gcm'), ikm, { name: 'AES-GCM', length: 256 }, false, [
     'encrypt',
     'decrypt',

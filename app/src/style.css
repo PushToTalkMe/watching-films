@@ -564,8 +564,17 @@ button {
   color: var(--text);
   font: 600 13px/1 ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, monospace;
   letter-spacing: 0.04em;
+  /* The code is long (38 chars): show the start, the copy button copies all of it. */
+  max-width: 20ch;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+@media (max-width: 767px) {
+  .room-chip code {
+    max-width: 11ch;
+  }
 }
 
 .conn {
@@ -797,6 +806,44 @@ button {
 
 .room:not(.has-src) .controls {
   display: none;
+}
+
+/* Guests watch; only the room creator chooses the movie and controls playback. */
+.room:not(.is-owner) .owner-only {
+  display: none !important;
+}
+
+.room:not(.is-owner) .player video {
+  cursor: default;
+}
+
+.seek:disabled {
+  cursor: default;
+}
+
+.seek:disabled::-webkit-slider-thumb {
+  transform: scale(0) !important;
+}
+
+.seek:disabled::-moz-range-thumb {
+  transform: scale(0) !important;
+}
+
+/* Crown badge on the creator's avatar */
+.avatar.is-owner {
+  position: relative;
+  overflow: visible;
+}
+
+.avatar.is-owner::after {
+  content: '👑';
+  position: absolute;
+  top: -9px;
+  right: -6px;
+  font-size: 13px;
+  line-height: 1;
+  font-family: var(--font-emoji);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
 }
 
 .controls-row {

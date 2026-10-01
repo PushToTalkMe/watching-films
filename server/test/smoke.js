@@ -1,7 +1,7 @@
 // Smoke test: E2E crypto + two clients in a room (chat, reactions, source, playback).
 // Run with the server started: npm run test -w server
 import { Action, SystemNotice_Kind, decodeServer, encodeClient } from 'shared';
-import { newRoomCode, openRoom } from 'shared/crypto';
+import { fromBase64Url, newRoom, openRoom } from 'shared/crypto';
 
 const URL = process.env.WS_URL || 'ws://localhost:3001/ws';
 
@@ -23,12 +23,13 @@ const contains = (bytes, text) => Buffer.from(bytes).includes(Buffer.from(text, 
 
 // ---------- Crypto ----------
 
-const code = newRoomCode();
+const { code, ownerSecret } = await newRoom();
 const ka = await openRoom(code);
 const kb = await openRoom(code);
-const other = await openRoom(newRoomCode());
-assert(code.length === 22 && ka.roomId === kb.roomId && ka.roomId !== other.roomId, 'room id derived from code');
-assert(!code.includes(ka.roomId) && !ka.roomId.includes(code), 'room id differs from the secret code');
+const other = await openRoom((await newRoom()).code);
+assert(code.length === 38 && ka.roomId === kb.roomId && ka.roomId !== other.roomId, 'room id derived from code');
+assert(!code.includes(ka.roomId.split('.')[0]) && !ka.roomId.includes(code), 'room id differs from the secret code');
+assert(!code.includes(ownerSecret), 'owner secret is not part of the code');
 
 const blob = await ka.encrypt('chat', 'секрет 🔥');
 assert((await kb.decrypt('chat', blob)) === 'секрет 🔥', 'encrypt/decrypt roundtrip between participants');
@@ -112,14 +113,27 @@ a.send('ping', { ct: 123 });
 const pong = await a.next('pong');
 assert(pong.ct === 123 && pong.st > 0, 'ping/pong with server time');
 
-a.send('join', { room: ka.roomId, name: await ka.encrypt('name', 'Alice'), clientId: 'alice-client-0001' });
+a.send('join', {
+  room: ka.roomId,
+  name: await ka.encrypt('name', 'Alice'),
+  clientId: 'alice-client-0001',
+  ownerProof: fromBase64Url(ownerSecret),
+});
 const ja = await a.next('joined');
 assert(ja.you.id === 'alice-client-0001' && ja.users.length === 1, 'alice joined with her client id');
+assert(ja.you.owner && ja.users[0].owner, 'creator with owner secret is the owner');
 assert((await ka.decrypt('name', ja.you.name)) === 'Alice', 'name comes back encrypted and decrypts');
 
-b.send('join', { room: kb.roomId, name: await kb.encrypt('name', 'Bob'), clientId: 'bob-client-0002' });
+// Bob tries a made-up owner secret: joins as a regular guest.
+b.send('join', {
+  room: kb.roomId,
+  name: await kb.encrypt('name', 'Bob'),
+  clientId: 'bob-client-0002',
+  ownerProof: crypto.getRandomValues(new Uint8Array(32)),
+});
 const jb = await b.next('joined');
 assert(jb.users.length === 2 && jb.known.length === 2, 'bob joined, sees 2 users');
+assert(!jb.you.owner, 'a wrong owner secret gives no ownership');
 const ua = await a.next('users');
 const bobName = await ka.decrypt('name', ua.users.find((u) => u.id === 'bob-client-0002').name);
 assert(bobName === 'Bob', 'alice decrypts bob name');
@@ -148,6 +162,24 @@ await a.next('reaction');
 assert(rc.reactions[0].userIds.join() === 'bob-client-0002', 'reaction toggled off');
 
 const movie = { url: 'https://drive.google.com/file/d/SECRETFILEID1234567890/view', title: 'Секретный фильм' };
+b.send('source', { source: await kb.encryptJson('source', { url: 'https://example.com/x.mp4', title: 'x' }) });
+assert(/создатель/.test((await b.next('error')).msg), 'guest cannot choose the movie');
+
+// A forged commitment (own secret) lands in a separate, empty room — no takeover.
+const forger = client('forger');
+await forger.ready;
+if (PASSWORD) {
+  forger.send('auth', { token });
+  await forger.next('auth');
+}
+const fakeSecret = crypto.getRandomValues(new Uint8Array(32));
+const fakeCommitment = new Uint8Array(await crypto.subtle.digest('SHA-256', fakeSecret)).subarray(0, 12);
+const forgedRoom = `${ka.roomId.split('.')[0]}.${Buffer.from(fakeCommitment).toString('base64url')}`;
+forger.send('join', { room: forgedRoom, name: await ka.encrypt('name', 'F'), clientId: 'forger-0003', ownerProof: fakeSecret });
+const jf = await forger.next('joined');
+assert(jf.you.owner && jf.users.length === 1 && jf.history.length === 0, 'forged commitment = separate empty room');
+forger.close();
+
 a.send('source', { source: await ka.encryptJson('source', movie) });
 const sb = await b.next('playback');
 await a.next('playback');
@@ -158,8 +190,12 @@ const pb = await b.next('playback');
 await a.next('playback');
 assert(pb.playback.playing && pb.playback.pos === 10 && pb.by === 'alice-client-0001', 'play broadcast');
 
-b.send('control', { action: Action.SEEK, pos: 42.5 });
-const sk = await a.next('playback');
+b.send('control', { action: Action.PAUSE, pos: 1 });
+assert(/создатель/.test((await b.next('error')).msg), 'guest cannot pause/seek');
+
+a.send('control', { action: Action.SEEK, pos: 42.5 });
+const sk = await b.next('playback');
+await a.next('playback');
 assert(sk.action === Action.SEEK && sk.playback.pos === 42.5 && sk.playback.playing, 'seek broadcast');
 
 b.send('chat', { text: new Uint8Array(0) });

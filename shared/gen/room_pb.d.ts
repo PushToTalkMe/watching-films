@@ -25,6 +25,13 @@ export declare type User = Message<"wf.User"> & {
    * @generated from field: bytes name = 2;
    */
   name: Uint8Array;
+
+  /**
+   * room creator: the only one allowed to choose the movie
+   *
+   * @generated from field: bool owner = 3;
+   */
+  owner: boolean;
 };
 
 /**
@@ -247,7 +254,7 @@ export declare const PingSchema: GenMessage<Ping>;
  */
 export declare type Join = Message<"wf.Join"> & {
   /**
-   * derived from the room code, reveals nothing about the key
+   * "<id>.<owner commitment>", both derived from the room code; reveals nothing about the key.
    *
    * @generated from field: string room = 1;
    */
@@ -266,6 +273,13 @@ export declare type Join = Message<"wf.Join"> & {
    * @generated from field: string client_id = 3;
    */
   clientId: string;
+
+  /**
+   * Creator only: the owner secret whose SHA-256 prefix is the commitment in `room`.
+   *
+   * @generated from field: bytes owner_proof = 4;
+   */
+  ownerProof: Uint8Array;
 };
 
 /**

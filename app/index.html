@@ -89,7 +89,7 @@
         <span id="conn" class="conn" role="status" aria-live="polite"><span class="conn-dot"></span><span class="conn-text"></span></span>
         <div class="spacer"></div>
         <div id="avatars" class="avatars" aria-label="Участники"></div>
-        <button id="change-source" class="btn btn-primary btn-sm" type="button">
+        <button id="change-source" class="btn btn-primary btn-sm owner-only" type="button">
           <i data-icon="film" data-size="18"></i><span class="hide-sm">Выбрать фильм</span>
         </button>
         <button id="leave" class="icon-btn" type="button" aria-label="Выйти из комнаты" title="Выйти">
@@ -104,9 +104,9 @@
 
             <div id="placeholder" class="empty">
               <div class="empty-icon"><i data-icon="film" data-size="32"></i></div>
-              <p class="empty-title">Фильм ещё не выбран</p>
-              <p class="empty-sub">Вставьте ссылку на файл Google Drive</p>
-              <button id="placeholder-btn" class="btn btn-primary" type="button">Выбрать фильм</button>
+              <p class="empty-title" id="placeholder-title">Ждём фильм</p>
+              <p class="empty-sub" id="placeholder-sub">Создатель комнаты скоро включит фильм</p>
+              <button id="placeholder-btn" class="btn btn-primary owner-only" type="button">Выбрать фильм</button>
             </div>
 
             <button id="unlock" class="unlock hidden" type="button">
@@ -121,7 +121,7 @@
                 <input id="seek" class="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Перемотка" />
               </div>
               <div class="controls-row">
-                <button id="play" class="ctrl-btn" type="button" aria-label="Пуск"><i data-icon="play" data-size="22"></i></button>
+                <button id="play" class="ctrl-btn owner-only" type="button" aria-label="Пуск"><i data-icon="play" data-size="22"></i></button>
                 <div class="volume">
                   <button id="mute" class="ctrl-btn" type="button" aria-label="Звук"><i data-icon="volume" data-size="20"></i></button>
                   <input id="volume" class="volume-range" type="range" min="0" max="1" step="0.05" value="1" aria-label="Громкость" />
