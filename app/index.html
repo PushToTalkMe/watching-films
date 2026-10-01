@@ -2,82 +2,183 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Watching Films</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#09090b" />
+    <meta name="color-scheme" content="dark" />
+    <title>PushToWatch</title>
   </head>
   <body>
-    <!-- Lobby -->
-    <section id="lobby" class="screen">
-      <div class="card">
-        <h1>🎬 Watching Films</h1>
-        <p class="muted">Совместный просмотр в приватной комнате</p>
-        <label>
-          Ваше имя
-          <input id="name" maxlength="32" placeholder="Например, Алекс" autocomplete="off" />
-        </label>
-        <button id="create" class="primary">Создать комнату</button>
-        <div class="divider"><span>или</span></div>
-        <label>
-          Код комнаты
-          <input id="room-code" placeholder="Вставьте код или ссылку" autocomplete="off" />
-        </label>
-        <button id="join">Войти</button>
-        <p id="lobby-error" class="error"></p>
+    <!-- Onboarding: connect → access password → name → create/join → room code -->
+    <section id="lobby" class="lobby">
+      <div class="lobby-glow" aria-hidden="true"></div>
+      <div class="lobby-card">
+        <div class="lobby-brand">
+          <div class="logo" aria-hidden="true"><i data-icon="popcorn" data-size="26"></i></div>
+          <h1>PushToWatch</h1>
+        </div>
+
+        <div class="step" data-step="connecting" aria-live="polite">
+          <div class="spinner-inline" aria-hidden="true"></div>
+          <p class="step-title">Подключение к серверу…</p>
+          <p id="connecting-sub" class="step-sub">Секунду</p>
+        </div>
+
+        <form class="step" data-step="password" id="password-form" novalidate>
+          <div class="step-icon"><i data-icon="lock" data-size="22"></i></div>
+          <p class="step-title">Вход по приглашению</p>
+          <p class="step-sub">Введите пароль доступа к PushToWatch</p>
+          <input id="access-password" type="password" placeholder="Пароль" autocomplete="current-password" enterkeyhint="go" aria-label="Пароль доступа" />
+          <p id="password-error" class="field-error" role="alert"></p>
+          <button class="btn btn-primary btn-lg" id="password-submit">Продолжить</button>
+        </form>
+
+        <form class="step" data-step="name" id="name-form" novalidate>
+          <button type="button" class="back-btn hidden" id="name-back" aria-label="Назад"><i data-icon="arrowLeft" data-size="18"></i></button>
+          <div class="step-icon"><i data-icon="user" data-size="22"></i></div>
+          <p class="step-title">Как вас зовут?</p>
+          <p class="step-sub">Имя увидят участники комнаты</p>
+          <input id="name" maxlength="32" placeholder="Например, Алекс" autocomplete="nickname" enterkeyhint="next" aria-label="Ваше имя" />
+          <p id="name-error" class="field-error" role="alert"></p>
+          <button class="btn btn-primary btn-lg">Продолжить</button>
+        </form>
+
+        <div class="step" data-step="choice">
+          <p class="greeting">Привет, <b id="greet-name"></b>! <button type="button" class="link-btn" id="change-name">Сменить имя</button></p>
+          <div class="choice-grid">
+            <button type="button" class="choice" id="create">
+              <span class="choice-icon"><i data-icon="plus" data-size="24"></i></span>
+              <span class="choice-title">Создать комнату</span>
+              <span class="choice-sub">Новая приватная комната</span>
+            </button>
+            <button type="button" class="choice" id="join-open">
+              <span class="choice-icon"><i data-icon="login" data-size="22"></i></span>
+              <span class="choice-title">Подключиться</span>
+              <span class="choice-sub">По коду или ссылке</span>
+            </button>
+          </div>
+          <button type="button" class="resume hidden" id="resume">
+            <i data-icon="history" data-size="18"></i>
+            <span>Вернуться в последнюю комнату</span>
+            <i data-icon="arrowRight" data-size="16"></i>
+          </button>
+        </div>
+
+        <form class="step" data-step="join" id="join-form" novalidate>
+          <button type="button" class="back-btn" id="join-back" aria-label="Назад"><i data-icon="arrowLeft" data-size="18"></i></button>
+          <div class="step-icon"><i data-icon="login" data-size="22"></i></div>
+          <p class="step-title">Подключиться к комнате</p>
+          <p class="step-sub">Вставьте код комнаты или ссылку-приглашение</p>
+          <input id="room-code" placeholder="Код комнаты" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Код комнаты" />
+          <p id="join-error" class="field-error" role="alert"></p>
+          <button class="btn btn-primary btn-lg">Войти</button>
+        </form>
+
+        <p class="lobby-foot"><i data-icon="shield" data-size="14"></i>Сообщения шифруются сквозным шифрованием</p>
       </div>
     </section>
 
     <!-- Room -->
-    <section id="room" class="screen hidden">
-      <div class="layout">
-        <main class="stage">
-          <header class="topbar">
-            <div class="room-info">
-              <span class="muted">Комната</span>
-              <code id="room-id"></code>
-              <button id="copy-link" class="small">Копировать ссылку</button>
-            </div>
-            <span id="conn" class="conn">●</span>
-          </header>
+    <section id="room" class="room hidden">
+      <header class="topbar">
+        <div class="brand" aria-hidden="true"><i data-icon="popcorn" data-size="22"></i></div>
+        <button id="room-chip" class="room-chip" type="button" aria-label="Скопировать код комнаты">
+          <span class="room-chip-label">Комната</span>
+          <code id="room-id"></code>
+          <i data-icon="copy" data-size="15"></i>
+        </button>
+        <span id="conn" class="conn" role="status" aria-live="polite"><span class="conn-dot"></span><span class="conn-text"></span></span>
+        <div class="spacer"></div>
+        <div id="avatars" class="avatars" aria-label="Участники"></div>
+        <button id="change-source" class="btn btn-primary btn-sm" type="button">
+          <i data-icon="film" data-size="18"></i><span class="hide-sm">Выбрать фильм</span>
+        </button>
+        <button id="leave" class="icon-btn" type="button" aria-label="Выйти из комнаты" title="Выйти">
+          <i data-icon="logout" data-size="18"></i>
+        </button>
+      </header>
 
+      <div id="room-body" class="room-body">
+        <main class="stage">
           <div id="player" class="player">
             <video id="video" playsinline preload="auto"></video>
-            <div id="placeholder" class="overlay">Вставьте ссылку на фильм ниже</div>
-            <button id="unlock" class="overlay unlock hidden">▶ Нажмите, чтобы включить воспроизведение</button>
-            <div id="buffering" class="buffering hidden"></div>
-            <div class="controls">
-              <button id="play" class="icon" title="Пуск/пауза">▶</button>
-              <span id="time" class="time">0:00 / 0:00</span>
-              <input id="seek" type="range" min="0" max="1000" value="0" step="1" />
-              <button id="mute" class="icon" title="Звук">🔊</button>
-              <input id="volume" type="range" min="0" max="1" step="0.05" value="1" />
-              <button id="fullscreen" class="icon" title="Полный экран">⛶</button>
+
+            <div id="placeholder" class="empty">
+              <div class="empty-icon"><i data-icon="film" data-size="32"></i></div>
+              <p class="empty-title">Фильм ещё не выбран</p>
+              <p class="empty-sub">Вставьте ссылку на файл Google Drive</p>
+              <button id="placeholder-btn" class="btn btn-primary" type="button">Выбрать фильм</button>
+            </div>
+
+            <button id="unlock" class="unlock hidden" type="button">
+              <span class="unlock-icon"><i data-icon="play" data-size="28"></i></span>
+              Нажмите, чтобы присоединиться к просмотру
+            </button>
+
+            <div id="buffering" class="spinner hidden" aria-label="Загрузка"></div>
+
+            <div class="controls" id="controls">
+              <div class="seek-wrap">
+                <input id="seek" class="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Перемотка" />
+              </div>
+              <div class="controls-row">
+                <button id="play" class="ctrl-btn" type="button" aria-label="Пуск"><i data-icon="play" data-size="22"></i></button>
+                <div class="volume">
+                  <button id="mute" class="ctrl-btn" type="button" aria-label="Звук"><i data-icon="volume" data-size="20"></i></button>
+                  <input id="volume" class="volume-range" type="range" min="0" max="1" step="0.05" value="1" aria-label="Громкость" />
+                </div>
+                <span id="time" class="time">0:00 / 0:00</span>
+                <div class="spacer"></div>
+                <button id="chat-toggle" class="ctrl-btn fs-only" type="button" aria-label="Показать или скрыть чат">
+                  <i data-icon="chat" data-size="20"></i><span id="unread" class="badge hidden"></span>
+                </button>
+                <button id="fullscreen" class="ctrl-btn" type="button" aria-label="Полный экран"><i data-icon="maximize" data-size="20"></i></button>
+              </div>
             </div>
           </div>
-
-          <form id="source-form" class="source">
-            <input id="source" placeholder="Ссылка на файл Google Drive (или прямая ссылка на .mp4)" autocomplete="off" />
-            <button class="primary">Включить</button>
-          </form>
-          <p id="now-playing" class="muted small-text"></p>
+          <p id="now-playing" class="now-playing"></p>
         </main>
 
-        <aside class="side">
-          <div class="users">
-            <h3>В комнате <span id="user-count"></span></h3>
-            <ul id="users"></ul>
-          </div>
-          <div class="chat">
-            <ul id="messages"></ul>
-            <form id="chat-form">
-              <input id="chat-input" maxlength="1000" placeholder="Сообщение…" autocomplete="off" />
-              <button class="primary">➤</button>
-            </form>
-          </div>
+        <aside id="chat" class="chat" aria-label="Чат">
+          <header class="chat-head">
+            <span class="chat-title">Чат</span>
+            <span id="user-count" class="chat-count"></span>
+          </header>
+          <ul id="messages" class="messages" aria-live="polite"></ul>
+          <div id="emoji-picker" class="emoji-picker hidden" role="dialog" aria-label="Эмодзи"></div>
+          <form id="chat-form" class="composer" autocomplete="off">
+            <button id="emoji-btn" class="icon-btn" type="button" aria-label="Эмодзи"><i data-icon="smile" data-size="20"></i></button>
+            <input id="chat-input" maxlength="1000" placeholder="Написать сообщение…" enterkeyhint="send" aria-label="Сообщение" />
+            <button id="send-btn" class="send-btn" type="submit" aria-label="Отправить"><i data-icon="send" data-size="18"></i></button>
+          </form>
         </aside>
+
+        <div id="reaction-bar" class="reaction-bar hidden" role="toolbar" aria-label="Реакции"></div>
+        <div id="toast" class="toast hidden" role="status"></div>
       </div>
     </section>
 
-    <div id="toast" class="toast hidden"></div>
+    <dialog id="source-dialog" class="dialog">
+      <form method="dialog" id="source-form" class="dialog-body">
+        <div class="dialog-head">
+          <h2>Выбрать фильм</h2>
+          <button class="icon-btn" value="cancel" formnovalidate aria-label="Закрыть"><i data-icon="close" data-size="18"></i></button>
+        </div>
+        <label class="field">
+          <span>Ссылка на файл Google Drive</span>
+          <input id="source" placeholder="https://drive.google.com/file/d/…" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" />
+        </label>
+        <ul class="hints">
+          <li>Доступ к файлу: «Все, у кого есть ссылка»</li>
+          <li>Формат: MP4 (H.264 + AAC)</li>
+          <li>Можно вставить и прямую ссылку на .mp4</li>
+        </ul>
+        <div class="dialog-actions">
+          <button class="btn btn-ghost" value="cancel" formnovalidate>Отмена</button>
+          <button class="btn btn-primary" value="ok" id="source-submit">Включить для всех</button>
+        </div>
+      </form>
+    </dialog>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -1,22 +1,65 @@
-// Smoke test: two clients join a room, chat, set a source and control playback.
+// Smoke test: E2E crypto + two clients in a room (chat, reactions, source, playback).
 // Run with the server started: npm run test -w server
-import { Action, decodeServer, encodeClient } from 'shared';
+import { Action, SystemNotice_Kind, decodeServer, encodeClient } from 'shared';
+import { newRoomCode, openRoom } from 'shared/crypto';
 
 const URL = process.env.WS_URL || 'ws://localhost:3001/ws';
-const room = `test${Date.now()}`;
+
+function assert(cond, text) {
+  if (!cond) throw new Error(`FAIL: ${text}`);
+  console.log(`ok - ${text}`);
+}
+
+async function rejects(promise) {
+  try {
+    await promise;
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+const contains = (bytes, text) => Buffer.from(bytes).includes(Buffer.from(text, 'utf8'));
+
+// ---------- Crypto ----------
+
+const code = newRoomCode();
+const ka = await openRoom(code);
+const kb = await openRoom(code);
+const other = await openRoom(newRoomCode());
+assert(code.length === 22 && ka.roomId === kb.roomId && ka.roomId !== other.roomId, 'room id derived from code');
+assert(!code.includes(ka.roomId) && !ka.roomId.includes(code), 'room id differs from the secret code');
+
+const blob = await ka.encrypt('chat', 'секрет 🔥');
+assert((await kb.decrypt('chat', blob)) === 'секрет 🔥', 'encrypt/decrypt roundtrip between participants');
+assert(!contains(blob, 'секрет'), 'ciphertext does not contain plaintext');
+assert(await rejects(other.decrypt('chat', blob)), 'other room key cannot decrypt');
+assert(await rejects(kb.decrypt('name', blob)), 'blob is bound to its field');
+const tampered = blob.slice();
+tampered[tampered.length - 1] ^= 1;
+assert(await rejects(kb.decrypt('chat', tampered)), 'tampered ciphertext rejected');
+const [b1, b2] = [await ka.encrypt('chat', 'a'), await ka.encrypt('chat', 'abcdefghij')];
+assert(b1.length === b2.length, 'length padded to blocks');
+assert((await ka.encrypt('chat', 'x')).some((v, i) => v !== b1[i]), 'random IV per message');
+assert((await ka.tag('🔥')) === (await kb.tag('🔥')) && (await ka.tag('🔥')) !== (await ka.tag('❤️')), 'reaction tags deterministic');
+
+// ---------- Server ----------
 
 function client(name) {
   const ws = new WebSocket(URL);
   ws.binaryType = 'arraybuffer';
   const inbox = [];
   const waiters = [];
+  const raw = [];
   ws.onmessage = (e) => {
+    raw.push(new Uint8Array(e.data));
     const msg = decodeServer(new Uint8Array(e.data));
     const i = waiters.findIndex((w) => w.kind === msg.case);
     if (i >= 0) waiters.splice(i, 1)[0].resolve(msg.value);
     else inbox.push(msg);
   };
   return {
+    raw,
     ready: new Promise((r) => (ws.onopen = r)),
     send: (kind, value) => ws.send(encodeClient(kind, value)),
     next(kind, timeout = 2000) {
@@ -31,55 +74,122 @@ function client(name) {
   };
 }
 
-function assert(cond, text) {
-  if (!cond) throw new Error(`FAIL: ${text}`);
-  console.log(`ok - ${text}`);
+// Run the server with the same ACCESS_PASSWORD to cover the access check.
+const PASSWORD = process.env.ACCESS_PASSWORD || '';
+let token = '';
+
+if (PASSWORD) {
+  const x = client('x');
+  await x.ready;
+  x.send('join', { room: ka.roomId, name: await ka.encrypt('name', 'X'), clientId: 'x-client-0001' });
+  assert((await x.next('error')).msg.length > 0, 'join rejected before access check');
+  x.send('auth', { password: 'wrong-password' });
+  const bad = await x.next('auth');
+  assert(!bad.ok && bad.required && bad.error, 'wrong password rejected');
+  x.send('auth', { password: PASSWORD });
+  const good = await x.next('auth');
+  assert(good.ok && good.token && good.token !== PASSWORD, 'password accepted, token issued');
+  token = good.token;
+  x.close();
+} else {
+  const x = client('x');
+  await x.ready;
+  x.send('auth', {});
+  const r = await x.next('auth');
+  assert(r.ok && !r.required, 'no access password configured: auth not required');
+  x.close();
 }
 
 const a = client('alice');
 const b = client('bob');
 await Promise.all([a.ready, b.ready]);
+if (PASSWORD) {
+  for (const c of [a, b]) c.send('auth', { token });
+  assert((await a.next('auth')).ok && (await b.next('auth')).ok, 'stored token works on a new connection');
+}
 
 a.send('ping', { ct: 123 });
 const pong = await a.next('pong');
 assert(pong.ct === 123 && pong.st > 0, 'ping/pong with server time');
 
-a.send('join', { room, name: 'Alice' });
+a.send('join', { room: ka.roomId, name: await ka.encrypt('name', 'Alice'), clientId: 'alice-client-0001' });
 const ja = await a.next('joined');
-assert(ja.you.name === 'Alice' && ja.users.length === 1, 'alice joined');
+assert(ja.you.id === 'alice-client-0001' && ja.users.length === 1, 'alice joined with her client id');
+assert((await ka.decrypt('name', ja.you.name)) === 'Alice', 'name comes back encrypted and decrypts');
 
-b.send('join', { room, name: 'Bob' });
+b.send('join', { room: kb.roomId, name: await kb.encrypt('name', 'Bob'), clientId: 'bob-client-0002' });
 const jb = await b.next('joined');
-assert(jb.users.length === 2, 'bob joined, sees 2 users');
+assert(jb.users.length === 2 && jb.known.length === 2, 'bob joined, sees 2 users');
 const ua = await a.next('users');
-assert(ua.users.length === 2, 'alice notified about bob');
+const bobName = await ka.decrypt('name', ua.users.find((u) => u.id === 'bob-client-0002').name);
+assert(bobName === 'Bob', 'alice decrypts bob name');
+const sys = await a.next('system');
+assert(sys.kind === SystemNotice_Kind.JOIN && sys.userId === 'bob-client-0002', 'join notice carries only user id');
 
-b.send('chat', { text: 'привет' });
+b.send('chat', { text: await kb.encrypt('chat', 'привет, тайное сообщение') });
 const ca = await a.next('chat');
-const cb = await b.next('chat');
-assert(ca.text === 'привет' && cb.name === 'Bob', 'chat delivered to everyone');
+await b.next('chat');
+assert((await ka.decrypt('chat', ca.text)) === 'привет, тайное сообщение' && ca.from === 'bob-client-0002', 'encrypted chat delivered');
 
-a.send('source', { url: 'https://example.com/movie.mp4' });
+const tag = await ka.tag('🔥');
+a.send('react', { messageId: ca.id, tag, emoji: await ka.encrypt('emoji', '🔥') });
+const ra = await b.next('reaction');
+await a.next('reaction');
+assert(ra.reactions[0].tag === tag && (await kb.decrypt('emoji', ra.reactions[0].emoji)) === '🔥', 'encrypted reaction added');
+
+b.send('react', { messageId: ca.id, tag: await kb.tag('🔥'), emoji: await kb.encrypt('emoji', '🔥') });
+const rb = await a.next('reaction');
+await b.next('reaction');
+assert(rb.reactions.length === 1 && rb.reactions[0].userIds.length === 2, 'same emoji groups by tag');
+
+a.send('react', { messageId: ca.id, tag, emoji: await ka.encrypt('emoji', '🔥') });
+const rc = await b.next('reaction');
+await a.next('reaction');
+assert(rc.reactions[0].userIds.join() === 'bob-client-0002', 'reaction toggled off');
+
+const movie = { url: 'https://drive.google.com/file/d/SECRETFILEID1234567890/view', title: 'Секретный фильм' };
+a.send('source', { source: await ka.encryptJson('source', movie) });
 const sb = await b.next('playback');
-assert(sb.action === Action.SOURCE && sb.playback.src.endsWith('movie.mp4'), 'source broadcast');
 await a.next('playback');
+assert(sb.action === Action.SOURCE && (await kb.decryptJson('source', sb.playback.source)).title === movie.title, 'encrypted source broadcast');
 
 a.send('control', { action: Action.PLAY, pos: 10 });
 const pb = await b.next('playback');
-assert(pb.playback.playing && pb.playback.pos === 10 && pb.by === 'Alice', 'play broadcast');
 await a.next('playback');
+assert(pb.playback.playing && pb.playback.pos === 10 && pb.by === 'alice-client-0001', 'play broadcast');
 
 b.send('control', { action: Action.SEEK, pos: 42.5 });
 const sk = await a.next('playback');
 assert(sk.action === Action.SEEK && sk.playback.pos === 42.5 && sk.playback.playing, 'seek broadcast');
 
-b.send('source', { url: 'not a link' });
-const err = await b.next('error');
-assert(err.msg.length > 0, 'invalid source rejected');
+b.send('chat', { text: new Uint8Array(0) });
+b.send('ping', { ct: 1 });
+await b.next('pong');
+assert(!(await a.next('chat', 200).then(() => true).catch(() => false)), 'empty chat blob ignored');
+
+const wire = [...a.raw, ...b.raw];
+const leaks = ['Alice', 'Bob', 'тайное', 'Секретный', 'SECRETFILEID', '🔥'].filter((s) => wire.some((m) => contains(m, s)));
+assert(leaks.length === 0, `no plaintext on the wire${leaks.length ? ` (leaked: ${leaks})` : ''}`);
 
 b.close();
 const left = await a.next('users');
-assert(left.users.length === 1, 'alice notified when bob leaves');
+const bye = await a.next('system');
+assert(left.users.length === 1 && bye.kind === SystemNotice_Kind.LEAVE, 'alice notified when bob leaves');
 
 a.close();
+
+if (PASSWORD) {
+  // One failure already counted above; four more reach the limit of five per minute.
+  const z = client('z');
+  await z.ready;
+  for (let i = 0; i < 4; i++) {
+    z.send('auth', { password: `guess-${i}` });
+    await z.next('auth');
+  }
+  z.send('auth', { password: PASSWORD });
+  const blocked = await z.next('auth');
+  assert(!blocked.ok && /попыток/.test(blocked.error), 'brute force blocked after 5 failures');
+  z.close();
+}
+
 console.log('\nall passed');

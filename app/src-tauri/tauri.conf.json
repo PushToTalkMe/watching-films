@@ -1,6 +1,6 @@
 {
   "$schema": "../../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Watching Films",
+  "productName": "PushToWatch",
   "version": "0.1.0",
   "identifier": "com.watchingfilms.client",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Watching Films",
+        "title": "PushToWatch",
         "width": 1280,
         "height": 800,
         "minWidth": 400,

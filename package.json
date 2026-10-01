@@ -1,5 +1,5 @@
 {
-  "name": "watching-films",
+  "name": "pushtowatch",
   "private": true,
   "workspaces": [
     "shared",

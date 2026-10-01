@@ -1,43 +1,70 @@
 import './style.css';
-import { Net } from './net.js';
-import { SyncPlayer } from './player.js';
-import { Action } from 'shared';
+import { Action, SystemNotice_Kind } from 'shared';
+import { ROOM_CODE_RE, cryptoAvailable, newRoomCode, openRoom, toBase64Url } from 'shared/crypto';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { Net } from './net.js';
+import { SyncPlayer } from './player.js';
+import { Chat, avatarHue, initials } from './chat.js';
+import { EmojiPicker } from './emoji.js';
+import { icon, hydrateIcons } from './icons.js';
+import { parseSourceInput, streamUrl } from './source.js';
 
 const IN_APP = isTauri();
 // Public web address of the client, used for shareable links (optional).
 const PUBLIC_URL = import.meta.env.VITE_PUBLIC_URL || (IN_APP ? '' : `${location.origin}${location.pathname}`);
+const IDLE_MS = 3000;
 
 const $ = (id) => document.getElementById(id);
+hydrateIcons();
 
-const storage = {
+const store = (kind) => ({
   get(k) {
     try {
-      return localStorage.getItem(k);
+      return window[kind].getItem(k);
     } catch {
       return null;
     }
   },
   set(k, v) {
     try {
-      localStorage.setItem(k, v);
+      window[kind].setItem(k, v);
     } catch {}
   },
-};
+  remove(k) {
+    try {
+      window[kind].removeItem(k);
+    } catch {}
+  },
+});
+const local = store('localStorage');
+const session = store('sessionStorage');
 
-function randomRoomId(len = 10) {
-  const abc = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = crypto.getRandomValues(new Uint8Array(len));
-  return [...bytes].map((b) => abc[b % abc.length]).join('');
+// Saved on the device so the onboarding isn't repeated: the access token (never the
+// password), the name and the last room code.
+const KEY_TOKEN = 'accessToken';
+const KEY_NAME = 'name';
+const KEY_LAST_ROOM = 'lastRoom';
+
+// Per-tab id: survives reloads/reconnects, but two tabs are two different users.
+// (getRandomValues works outside secure contexts, unlike crypto.randomUUID.)
+let clientId = session.get('clientId');
+if (!clientId) {
+  clientId = toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+  session.set('clientId', clientId);
 }
 
+/** Extracts a room code from an invite link (#code, ?room=code) or a bare code. */
 function parseRoomCode(input) {
   const s = input.trim();
+  if (ROOM_CODE_RE.test(s)) return s;
   try {
-    return new URL(s).searchParams.get('room') || '';
+    const url = new URL(s);
+    const fromHash = url.hash.replace(/^#/, '');
+    if (ROOM_CODE_RE.test(fromHash)) return fromHash;
+    return url.searchParams.get('room') || '';
   } catch {
-    return s;
+    return s.replace(/^#/, '');
   }
 }
 
@@ -59,58 +86,166 @@ function toast(text) {
   toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
 }
 
-// ---------- Lobby ----------
+// ---------- Onboarding: connect → password → name → create/join → code ----------
 
-const nameInput = $('name');
-nameInput.value = storage.get('name') || '';
-
-const urlRoom = new URLSearchParams(location.search).get('room');
-if (urlRoom) $('room-code').value = urlRoom;
-
-function enter(roomId) {
-  const name = nameInput.value.trim();
-  if (!name) {
-    $('lobby-error').textContent = 'Введите имя';
-    nameInput.focus();
-    return;
-  }
-  if (!/^[a-zA-Z0-9_-]{4,64}$/.test(roomId)) {
-    $('lobby-error').textContent = 'Некорректный код комнаты';
-    return;
-  }
-  storage.set('name', name);
-  history.replaceState(null, '', `?room=${roomId}`);
-  startRoom(roomId, name);
-}
-
-$('create').onclick = () => enter(randomRoomId());
-$('join').onclick = () => enter(parseRoomCode($('room-code').value));
-$('room-code').addEventListener('keydown', (e) => e.key === 'Enter' && $('join').click());
-nameInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') ($('room-code').value ? $('join') : $('create')).click();
-});
-
-// ---------- Room ----------
-
+const room = $('room');
+const roomBody = $('room-body');
 const net = new Net();
 const video = $('video');
 const player = new SyncPlayer(video, net);
-let myId = null;
+const picker = new EmojiPicker($('emoji-picker'));
 
-function startRoom(roomId, name) {
-  $('lobby').classList.add('hidden');
-  $('room').classList.remove('hidden');
-  $('room-id').textContent = roomId;
-  net.connect({ room: roomId, name });
+let keys = null; // room crypto (see shared/crypto.js) while in a room
+let roomCode = '';
+let myId = null;
+let apiKey = '';
+let step = 'connecting';
+// Invite link: the code travels in the #fragment, which browsers never send to servers.
+let inviteCode = parseRoomCode(location.hash || new URLSearchParams(location.search).get('room') || '');
+if (!ROOM_CODE_RE.test(inviteCode)) inviteCode = '';
+
+const inLobby = () => !$('lobby').classList.contains('hidden');
+
+function showStep(name) {
+  step = name;
+  for (const el of document.querySelectorAll('.step')) el.classList.toggle('active', el.dataset.step === name);
+  const focus = { password: 'access-password', name: 'name', join: 'room-code' }[name];
+  // Don't pop the keyboard on phones for steps the user may just skip through.
+  if (focus && !matchMedia('(pointer: coarse)').matches) requestAnimationFrame(() => $(focus).focus());
+  if (name === 'choice') {
+    $('greet-name').textContent = local.get(KEY_NAME) || '';
+    const last = local.get(KEY_LAST_ROOM);
+    $('resume').classList.toggle('hidden', !ROOM_CODE_RE.test(last || ''));
+  }
 }
 
-$('copy-link').textContent = PUBLIC_URL ? 'Копировать ссылку' : 'Копировать код';
-$('copy-link').onclick = async () => {
-  const code = $('room-id').textContent;
-  const text = PUBLIC_URL ? `${PUBLIC_URL}?room=${code}` : code;
+/** Where to go once access is granted. */
+function afterAuth() {
+  const name = local.get(KEY_NAME);
+  if (!name) return showStep('name');
+  if (inviteCode) return enterRoom(inviteCode);
+  showStep('choice');
+}
+
+net.addEventListener('auth', ({ detail: r }) => {
+  const btn = $('password-submit');
+  btn.classList.remove('loading');
+  if (r.ok) {
+    if (r.token) local.set(KEY_TOKEN, r.token);
+    else local.remove(KEY_TOKEN);
+    if (inLobby() && (step === 'connecting' || step === 'password')) afterAuth();
+    return;
+  }
+  local.remove(KEY_TOKEN);
+  // Access revoked (password changed) while in a room: back to the start.
+  if (!inLobby()) leaveRoom();
+  $('password-error').textContent = r.error || '';
+  showStep('password');
+});
+
+net.addEventListener('status', ({ detail }) => {
+  if (detail === 'offline' && inLobby() && step === 'connecting') {
+    $('connecting-sub').textContent = 'Сервер недоступен, пробуем снова…';
+  }
+});
+
+$('password-form').onsubmit = (e) => {
+  e.preventDefault();
+  const pw = $('access-password').value;
+  if (!pw) return ($('password-error').textContent = 'Введите пароль');
+  $('password-error').textContent = '';
+  if (net.login(pw)) {
+    $('password-submit').classList.add('loading');
+    $('access-password').value = '';
+  } else $('password-error').textContent = 'Нет соединения с сервером';
+};
+
+$('name').value = local.get(KEY_NAME) || '';
+$('name-form').onsubmit = (e) => {
+  e.preventDefault();
+  const name = $('name').value.trim();
+  if (!name) return ($('name-error').textContent = 'Введите имя');
+  $('name-error').textContent = '';
+  local.set(KEY_NAME, name);
+  if (inviteCode) return enterRoom(inviteCode);
+  showStep('choice');
+};
+$('name-back').onclick = () => showStep('choice');
+
+$('change-name').onclick = () => {
+  $('name').value = local.get(KEY_NAME) || '';
+  $('name-back').classList.remove('hidden');
+  showStep('name');
+};
+
+$('create').onclick = () => enterRoom(newRoomCode());
+$('join-open').onclick = () => {
+  $('join-error').textContent = '';
+  showStep('join');
+};
+$('join-back').onclick = () => showStep('choice');
+$('resume').onclick = () => enterRoom(local.get(KEY_LAST_ROOM));
+
+$('join-form').onsubmit = (e) => {
+  e.preventDefault();
+  const code = parseRoomCode($('room-code').value);
+  if (!ROOM_CODE_RE.test(code)) return ($('join-error').textContent = 'Код комнаты — 22 символа, проверьте ещё раз');
+  enterRoom(code);
+};
+
+async function enterRoom(code) {
+  if (!cryptoAvailable()) {
+    // Web Crypto needs a secure context (https, localhost or the installed app).
+    $('join-error').textContent = 'Шифрование недоступно: откройте PushToWatch по HTTPS или в приложении';
+    return showStep('join');
+  }
+  try {
+    keys = await openRoom(code);
+  } catch {
+    $('join-error').textContent = 'Некорректный код комнаты';
+    return showStep('join');
+  }
+  roomCode = code;
+  inviteCode = '';
+  local.set(KEY_LAST_ROOM, code);
+  history.replaceState(null, '', `${location.pathname}#${code}`);
+
+  $('lobby').classList.add('hidden');
+  room.classList.remove('hidden');
+  $('room-id').textContent = code;
+  $('messages').replaceChildren();
+  net.enterRoom({ room: keys.roomId, name: await keys.encrypt('name', local.get(KEY_NAME)), clientId });
+  wake();
+}
+
+function leaveRoom() {
+  net.leaveRoom();
+  exitFullscreen();
+  player.apply({ src: '', title: '', playing: false, pos: 0, at: 0 });
+  onPlaybackUi({ src: '', playing: false });
+  $('messages').replaceChildren();
+  keys = null;
+  myId = null;
+  names.clear();
+  emojiByTag.clear();
+  sourceCache.clear();
+  room.classList.add('hidden');
+  $('lobby').classList.remove('hidden');
+  history.replaceState(null, '', location.pathname);
+  showStep(local.get(KEY_NAME) ? 'choice' : 'name');
+}
+
+$('leave').onclick = leaveRoom;
+
+$('room-chip').onclick = async () => {
+  const code = roomCode;
+  const text = PUBLIC_URL ? `${PUBLIC_URL}#${code}` : code;
   try {
     await navigator.clipboard.writeText(text);
-    toast(PUBLIC_URL ? 'Ссылка скопирована' : 'Код комнаты скопирован');
+    toast(PUBLIC_URL ? 'Ссылка на комнату скопирована' : 'Код комнаты скопирован');
+    const ico = $('room-chip').querySelector('.ico');
+    ico.outerHTML = icon('check', 15);
+    setTimeout(() => ($('room-chip').querySelector('.ico').outerHTML = icon('copy', 15)), 1500);
   } catch {
     prompt('Скопируйте:', text);
   }
@@ -119,35 +254,134 @@ $('copy-link').onclick = async () => {
 net.addEventListener('status', ({ detail }) => {
   const el = $('conn');
   el.className = `conn ${detail}`;
+  el.querySelector('.conn-text').textContent = { online: 'В сети', connecting: 'Подключение…', offline: 'Нет связи' }[detail];
   el.title = { online: 'Подключено', connecting: 'Подключение…', offline: 'Нет связи, переподключение…' }[detail];
 });
 
-net.addEventListener('message', ({ detail: { case: kind, value } }) => {
+// ---------- E2E: decrypting what the server relays ----------
+
+const names = new Map(); // userId -> decrypted name
+const emojiByTag = new Map(); // reaction tag -> decrypted emoji
+const UNKNOWN = 'Неизвестный';
+const nameOf = (id) => names.get(id) || UNKNOWN;
+
+async function tryDecrypt(field, blob, fallback) {
+  try {
+    return await keys.decrypt(field, blob);
+  } catch {
+    return fallback;
+  }
+}
+
+async function learnUsers(list) {
+  await Promise.all(list.map(async (u) => names.set(u.id, await tryDecrypt('name', u.name, UNKNOWN))));
+  return list.map((u) => ({ id: u.id, name: nameOf(u.id) }));
+}
+
+async function viewReactions(list) {
+  return Promise.all(
+    list.map(async (r) => {
+      if (!emojiByTag.has(r.tag)) {
+        const emoji = await tryDecrypt('emoji', r.emoji, null);
+        // The tag must match the emoji, otherwise someone swapped blobs: drop it.
+        if (emoji && (await keys.tag(emoji)) === r.tag) emojiByTag.set(r.tag, emoji);
+      }
+      return { emoji: emojiByTag.get(r.tag) || '❔', userIds: r.userIds, names: r.userIds.map(nameOf) };
+    }),
+  );
+}
+
+async function viewMessage(m) {
+  return {
+    id: m.id,
+    from: m.from,
+    name: nameOf(m.from),
+    ts: m.ts,
+    text: await tryDecrypt('chat', m.text, '🔒 Не удалось расшифровать сообщение'),
+    reactions: await viewReactions(m.reactions),
+  };
+}
+
+const sourceCache = new Map(); // base64 of the encrypted blob -> { url, title }
+async function viewPlayback(pb) {
+  const view = { src: '', title: '', playing: pb.playing, pos: pb.pos, at: pb.at };
+  if (!pb.source.length) return view;
+  const cacheKey = toBase64Url(pb.source);
+  let movie = sourceCache.get(cacheKey);
+  if (!movie) {
+    try {
+      movie = await keys.decryptJson('source', pb.source);
+    } catch {
+      movie = { error: 'Не удалось расшифровать ссылку на фильм' };
+    }
+    sourceCache.set(cacheKey, movie);
+  }
+  if (movie.error) return { ...view, error: movie.error };
+  const s = streamUrl(movie.url, apiKey);
+  return { ...view, src: s.src || '', title: movie.title || '', error: s.error };
+}
+
+const chat = new Chat({
+  list: $('messages'),
+  bar: $('reaction-bar'),
+  container: roomBody,
+  picker,
+  myId: () => myId,
+  onReact: async (messageId, emoji) => {
+    if (!keys) return;
+    net.send('react', { messageId, tag: await keys.tag(emoji), emoji: await keys.encrypt('emoji', emoji) });
+  },
+});
+
+async function handle({ case: kind, value }) {
+  if (!keys) return; // left the room; late messages from the old connection
   switch (kind) {
-    case 'joined':
+    case 'joined': {
       myId = value.you.id;
-      $('messages').replaceChildren();
-      value.history.forEach(addChat);
-      renderUsers(value.users);
-      onPlayback(value.playback);
+      apiKey = value.googleApiKey;
+      await learnUsers(value.known);
+      renderUsers(await learnUsers(value.users));
+      chat.reset(await Promise.all(value.history.map(viewMessage)));
+      onPlayback(await viewPlayback(value.playback));
       break;
+    }
     case 'users':
-      renderUsers(value.users);
+      renderUsers(await learnUsers(value.users));
       break;
-    case 'chat':
-      addChat(value);
+    case 'chat': {
+      const m = await viewMessage(value);
+      chat.add(m);
+      if (m.from !== myId) bumpUnread();
       break;
-    case 'system':
-      addSystem(value.text);
+    }
+    case 'reaction':
+      chat.updateReactions(value.messageId, await viewReactions(value.reactions));
       break;
-    case 'playback':
-      onPlayback(value.playback);
-      if (value.action === Action.SOURCE) addSystem(`${value.by} включил новый фильм`);
+    case 'system': {
+      const who = value.userId === myId ? 'Вы' : nameOf(value.userId);
+      if (value.kind === SystemNotice_Kind.JOIN) chat.system(`${who} ${value.userId === myId ? 'зашли' : 'зашёл'} в комнату`);
+      if (value.kind === SystemNotice_Kind.LEAVE) chat.system(`${who} вышел`);
       break;
+    }
+    case 'playback': {
+      const pb = await viewPlayback(value.playback);
+      onPlayback(pb);
+      if (value.action === Action.SOURCE) {
+        chat.system(`${value.by === myId ? 'Вы включили' : `${nameOf(value.by)} включил`} новый фильм`);
+        if (pb.error) toast(pb.error);
+      }
+      break;
+    }
     case 'error':
       toast(value.msg);
       break;
   }
+}
+
+// Decryption is async: process messages strictly in arrival order.
+let queue = Promise.resolve();
+net.addEventListener('message', ({ detail }) => {
+  queue = queue.then(() => handle(detail)).catch((err) => console.error(err));
 });
 
 // Keep the screen on while the movie plays (matters on phones).
@@ -167,73 +401,118 @@ document.addEventListener('visibilitychange', updateWakeLock);
 
 function onPlayback(pb) {
   player.apply(pb);
+  onPlaybackUi(pb);
+}
+
+function onPlaybackUi(pb) {
   updateWakeLock();
   $('placeholder').classList.toggle('hidden', !!pb.src);
-  $('now-playing').textContent = pb.src ? `Сейчас: ${pb.title || ''}` : '';
-  updatePlayButton();
+  room.classList.toggle('has-src', !!pb.src);
+  $('now-playing').textContent = pb.src ? pb.title || '' : '';
+  room.classList.toggle('playing', pb.playing);
+  $('play').innerHTML = icon(pb.playing ? 'pause' : 'play', 22);
+  $('play').setAttribute('aria-label', pb.playing ? 'Пауза' : 'Пуск');
+  wake();
 }
 
-// ---------- Users & chat ----------
+// ---------- Users ----------
 
-function renderUsers(users) {
-  $('user-count').textContent = `(${users.length})`;
-  $('users').replaceChildren(
-    ...users.map((u) => {
-      const li = document.createElement('li');
-      li.textContent = u.id === myId ? `${u.name} (вы)` : u.name;
-      return li;
-    }),
-  );
+function avatarEl(user) {
+  const el = document.createElement('div');
+  el.className = 'avatar';
+  el.style.setProperty('--hue', avatarHue(user.id));
+  el.textContent = initials(user.name);
+  el.title = user.id === myId ? `${user.name} (вы)` : user.name;
+  return el;
 }
 
-function appendMessage(li) {
-  const list = $('messages');
-  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
-  list.append(li);
-  if (atBottom) list.scrollTop = list.scrollHeight;
+function renderUsers(list) {
+  $('user-count').textContent = `${list.length} в комнате`;
+  const shown = list.slice(0, 5).map(avatarEl);
+  if (list.length > 5) {
+    const more = document.createElement('div');
+    more.className = 'avatar avatar-more';
+    more.textContent = `+${list.length - 5}`;
+    more.title = list.slice(5).map((u) => u.name).join(', ');
+    shown.push(more);
+  }
+  $('avatars').replaceChildren(...shown);
+  $('avatars').title = list.map((u) => u.name).join(', ');
 }
 
-function addChat({ from, name, text, ts }) {
-  const li = document.createElement('li');
-  li.className = from === myId ? 'msg mine' : 'msg';
-  const meta = document.createElement('div');
-  meta.className = 'meta';
-  meta.textContent = `${name} · ${new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-  const body = document.createElement('div');
-  body.textContent = text;
-  li.append(meta, body);
-  appendMessage(li);
-}
+// ---------- Composer & emoji ----------
 
-function addSystem(text) {
-  const li = document.createElement('li');
-  li.className = 'msg system';
-  li.textContent = text;
-  appendMessage(li);
-}
+const chatInput = $('chat-input');
+const sendBtn = $('send-btn');
+const syncSend = () => (sendBtn.disabled = !chatInput.value.trim());
+chatInput.addEventListener('input', syncSend);
+syncSend();
 
-$('chat-form').onsubmit = (e) => {
+$('chat-form').onsubmit = async (e) => {
   e.preventDefault();
-  const input = $('chat-input');
-  const text = input.value.trim();
-  if (!text) return;
-  if (net.send('chat', { text })) input.value = '';
-  else toast('Нет соединения');
+  const text = chatInput.value.trim();
+  if (!text || !keys) return;
+  // Clear right away so a fast second Enter doesn't resend while encrypting.
+  chatInput.value = '';
+  syncSend();
+  picker.close();
+  if (!net.send('chat', { text: await keys.encrypt('chat', text) })) {
+    chatInput.value = text;
+    syncSend();
+    toast('Нет соединения');
+  }
 };
 
-$('source-form').onsubmit = (e) => {
-  e.preventDefault();
-  const url = $('source').value.trim();
-  if (!url) return;
-  net.send('source', { url });
+function insertAtCursor(input, text) {
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? input.value.length;
+  input.setRangeText(text, start, end, 'end');
+  input.dispatchEvent(new Event('input'));
+}
+
+$('emoji-btn').onclick = () => {
+  if (picker.isOpen) return picker.close();
+  chat.closeBar();
+  picker.open((emoji) => {
+    insertAtCursor(chatInput, emoji);
+    // Don't pop the on-screen keyboard over the picker on touch devices.
+    if (!matchMedia('(pointer: coarse)').matches) chatInput.focus();
+  });
+};
+
+document.addEventListener('pointerdown', (e) => {
+  if (picker.isOpen && !e.target.closest('#emoji-picker, #emoji-btn, .rb-more')) picker.close();
+});
+
+// ---------- Source dialog ----------
+
+const dialog = $('source-dialog');
+const openSource = () => {
   $('source').value = '';
+  dialog.showModal();
+  $('source').focus();
 };
+$('change-source').onclick = openSource;
+$('placeholder-btn').onclick = openSource;
+// Enter in the field submits as "ok" (the first button in the form is the close button).
+$('source').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    dialog.close('ok');
+  }
+});
+dialog.addEventListener('close', async () => {
+  const input = $('source').value.trim();
+  if (dialog.returnValue !== 'ok' || !input || !keys) return;
+  const movie = parseSourceInput(input);
+  if (movie.error) return toast(movie.error);
+  const playable = streamUrl(movie.url, apiKey);
+  if (playable.error) return toast(playable.error);
+  net.send('source', { source: await keys.encryptJson('source', movie) });
+});
+dialog.addEventListener('click', (e) => e.target === dialog && dialog.close('cancel'));
 
-// ---------- Controls (actions go through the server, the player follows room state) ----------
-
-function updatePlayButton() {
-  $('play').textContent = player.pb.playing ? '⏸' : '▶';
-}
+// ---------- Player controls (actions go through the server, the player follows room state) ----------
 
 function togglePlay() {
   if (!player.pb.src) return;
@@ -241,7 +520,22 @@ function togglePlay() {
 }
 
 $('play').onclick = togglePlay;
-video.onclick = togglePlay;
+
+// Mouse: click toggles playback (delayed so a double click only toggles fullscreen).
+// Touch: tap shows/hides the controls, like native players.
+let clickTimer = null;
+video.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'mouse') {
+    if (e.button !== 0) return;
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(togglePlay, 220);
+  } else if (room.classList.contains('idle')) wake();
+  else goIdle();
+});
+video.addEventListener('dblclick', () => {
+  clearTimeout(clickTimer);
+  toggleFullscreen();
+});
 
 $('unlock').onclick = () => {
   $('unlock').classList.add('hidden');
@@ -251,8 +545,11 @@ player.addEventListener('blocked', () => $('unlock').classList.remove('hidden'))
 
 const seek = $('seek');
 let seeking = false;
+const setProgress = (el, frac) => el.style.setProperty('--p', `${(frac * 100).toFixed(2)}%`);
+
 seek.addEventListener('input', () => {
   seeking = true;
+  setProgress(seek, seek.value / 1000);
   if (Number.isFinite(video.duration)) $('time').textContent = `${fmtTime((seek.value / 1000) * video.duration)} / ${fmtTime(video.duration)}`;
 });
 seek.addEventListener('change', () => {
@@ -262,7 +559,9 @@ seek.addEventListener('change', () => {
 
 video.addEventListener('timeupdate', () => {
   if (seeking || !Number.isFinite(video.duration)) return;
-  seek.value = Math.round((video.currentTime / video.duration) * 1000);
+  const frac = video.currentTime / video.duration;
+  seek.value = Math.round(frac * 1000);
+  setProgress(seek, frac);
   $('time').textContent = `${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`;
 });
 
@@ -270,52 +569,171 @@ video.addEventListener('waiting', () => $('buffering').classList.remove('hidden'
 video.addEventListener('playing', () => $('buffering').classList.add('hidden'));
 video.addEventListener('canplay', () => $('buffering').classList.add('hidden'));
 video.addEventListener('error', () => {
+  $('buffering').classList.add('hidden');
   if (player.pb.src) toast('Не удалось загрузить видео. Проверьте доступ к файлу и формат (MP4, H.264).');
 });
 
 const volume = $('volume');
-volume.value = storage.get('volume') ?? 1;
+volume.value = local.get('volume') ?? 1;
 video.volume = volume.value;
+setProgress(volume, volume.value);
+function updateMute() {
+  const muted = video.muted || video.volume === 0;
+  $('mute').innerHTML = icon(muted ? 'mute' : 'volume', 20);
+  $('mute').setAttribute('aria-label', muted ? 'Включить звук' : 'Выключить звук');
+}
 volume.addEventListener('input', () => {
   video.volume = volume.value;
   video.muted = false;
-  storage.set('volume', volume.value);
+  setProgress(volume, volume.value);
+  local.set('volume', volume.value);
   updateMute();
 });
-function updateMute() {
-  $('mute').textContent = video.muted || video.volume === 0 ? '🔇' : '🔊';
-}
 $('mute').onclick = () => {
   video.muted = !video.muted;
   updateMute();
 };
+updateMute();
 
-// In the app the HTML Fullscreen API only fills the window, so fullscreen the window itself
-// and stretch the player over the page.
-async function setAppFullscreen(on) {
-  $('player').classList.toggle('maximized', on);
+// ---------- Fullscreen with chat overlay ----------
+
+const isFs = () => room.classList.contains('fs');
+
+function setFsUi(on) {
+  room.classList.toggle('fs', on);
+  $('fullscreen').innerHTML = icon(on ? 'minimize' : 'maximize', 20);
+  $('fullscreen').setAttribute('aria-label', on ? 'Выйти из полноэкранного режима' : 'Полный экран');
+  if (!on) {
+    room.classList.remove('chat-hidden');
+    clearUnread();
+  }
+  chat.closeBar();
+  // The list changes size; land on the newest message once the new layout is applied.
+  requestAnimationFrame(() => chat.scrollToBottom());
+  wake();
+}
+
+async function enterFullscreen() {
+  setFsUi(true);
+  if (IN_APP) {
+    // The HTML Fullscreen API only fills the webview, so fullscreen the window itself.
+    try {
+      await getCurrentWindow().setFullscreen(true);
+    } catch {}
+  } else {
+    // The whole room body (player + chat) goes fullscreen so the chat stays visible.
+    try {
+      await roomBody.requestFullscreen?.({ navigationUI: 'hide' });
+    } catch {}
+  }
   try {
-    await getCurrentWindow().setFullscreen(on);
+    await screen.orientation?.lock?.('landscape');
   } catch {}
 }
 
-$('fullscreen').onclick = () => {
-  if (IN_APP) return setAppFullscreen(!$('player').classList.contains('maximized'));
-  const el = $('player');
-  if (document.fullscreenElement) document.exitFullscreen();
-  else (el.requestFullscreen?.() ?? video.webkitEnterFullscreen?.());
+async function exitFullscreen() {
+  if (!isFs()) return;
+  setFsUi(false);
+  if (IN_APP) {
+    try {
+      await getCurrentWindow().setFullscreen(false);
+    } catch {}
+  } else if (document.fullscreenElement) {
+    try {
+      await document.exitFullscreen();
+    } catch {}
+  }
+  try {
+    screen.orientation?.unlock?.();
+  } catch {}
+}
+
+const toggleFullscreen = () => (isFs() ? exitFullscreen() : enterFullscreen());
+$('fullscreen').onclick = toggleFullscreen;
+
+document.addEventListener('fullscreenchange', () => {
+  // Browser fullscreen exited via Esc / system gesture.
+  if (!document.fullscreenElement && isFs() && !IN_APP) setFsUi(false);
+});
+
+let unread = 0;
+function bumpUnread() {
+  if (!(isFs() && room.classList.contains('chat-hidden'))) return;
+  unread++;
+  $('unread').textContent = unread > 9 ? '9+' : unread;
+  $('unread').classList.remove('hidden');
+}
+function clearUnread() {
+  unread = 0;
+  $('unread').classList.add('hidden');
+}
+
+$('chat-toggle').onclick = () => {
+  const hidden = room.classList.toggle('chat-hidden');
+  if (!hidden) clearUnread();
 };
 
-video.addEventListener('dblclick', () => $('fullscreen').click());
+// ---------- Idle: auto-hide controls and fade the chat overlay ----------
+
+let idleTimer = null;
+
+function canIdle() {
+  return !(picker.isOpen || chat.barTarget || document.activeElement === chatInput || dialog.open || seeking);
+}
+
+function goIdle() {
+  if (!canIdle()) return wake();
+  room.classList.add('idle');
+  // Over the movie only fresh messages are visible, and they are the newest ones.
+  if (isFs()) chat.scrollToBottom();
+}
+
+function wake() {
+  room.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(goIdle, IDLE_MS);
+}
+
+roomBody.addEventListener('pointermove', (e) => e.pointerType === 'mouse' && wake());
+roomBody.addEventListener('pointerdown', (e) => !e.target.closest('video') && wake());
+chatInput.addEventListener('focus', wake);
+chatInput.addEventListener('blur', wake);
+
+// ---------- Keyboard ----------
 
 document.addEventListener('keydown', (e) => {
-  if ($('room').classList.contains('hidden') || e.target.closest('input')) return;
-  if (e.code === 'Space') {
+  if (room.classList.contains('hidden') || dialog.open) return;
+  const typing = e.target.closest('input, textarea');
+
+  if (e.key === 'Escape') {
+    if (picker.isOpen) return picker.close();
+    if (chat.barTarget) return chat.closeBar();
+    if (typing) return e.target.blur();
+    if (isFs()) return exitFullscreen();
+    return;
+  }
+  if (typing) return;
+  wake();
+
+  if (e.code === 'Space' || e.key === 'k' || e.key === 'л') {
     e.preventDefault();
     togglePlay();
   } else if (e.key === 'f' || e.key === 'а') {
-    $('fullscreen').click();
-  } else if (e.key === 'Escape' && $('player').classList.contains('maximized')) {
-    setAppFullscreen(false);
+    toggleFullscreen();
+  } else if (e.key === 'm' || e.key === 'ь') {
+    $('mute').click();
+  } else if (e.key === 'Enter' || e.key === 'c' || e.key === 'с') {
+    e.preventDefault();
+    if (isFs()) room.classList.remove('chat-hidden');
+    chatInput.focus();
+  } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && player.pb.src) {
+    e.preventDefault();
+    const pos = Math.max(0, player.expected() + (e.key === 'ArrowLeft' ? -10 : 10));
+    net.send('control', { action: Action.SEEK, pos });
   }
 });
+
+// ---------- Start ----------
+
+showStep('connecting');
+net.start(local.get(KEY_TOKEN));

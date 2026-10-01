@@ -1,4 +1,6 @@
-// WebSocket connection (binary protobuf) with auto-reconnect and server clock estimation.
+// WebSocket connection (binary protobuf): access check, room join, auto-reconnect and
+// server clock estimation. On every (re)connect it re-authenticates with the stored token
+// and re-joins the current room, if any.
 import { isTauri } from '@tauri-apps/api/core';
 import { decodeServer, encodeClient } from 'shared';
 
@@ -15,11 +17,12 @@ export class Net extends EventTarget {
   constructor() {
     super();
     this.ws = null;
-    this.join = null;
+    this.token = '';
+    this.authed = false;
+    this.join = null; // { room, name, clientId } while in a room
     this.offset = 0; // serverTime - localTime, ms
     this.bestRtt = Infinity;
     this.retry = 0;
-    this.closedByUser = false;
     this.pingTimer = null;
   }
 
@@ -28,16 +31,26 @@ export class Net extends EventTarget {
     return Date.now() + this.offset;
   }
 
-  /** join: { room, name } */
-  connect(join) {
-    this.join = join;
-    this.closedByUser = false;
+  /** Opens the connection; `token` is a previously issued access token (may be empty). */
+  start(token) {
+    this.token = token || '';
     this.#open();
   }
 
-  close() {
-    this.closedByUser = true;
-    clearInterval(this.pingTimer);
+  /** Sends the access password (the server answers with an 'auth' event). */
+  login(password) {
+    return this.send('auth', { password });
+  }
+
+  enterRoom(join) {
+    this.join = join;
+    if (this.authed) this.send('join', join);
+  }
+
+  /** The server has no "leave" message: leaving = a fresh connection without a room. */
+  leaveRoom() {
+    this.join = null;
+    this.retry = 0;
     this.ws?.close();
   }
 
@@ -58,6 +71,7 @@ export class Net extends EventTarget {
     const ws = new WebSocket(WS_URL);
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
+    this.authed = false;
     this.#emit('status', 'connecting');
 
     ws.onopen = () => {
@@ -68,7 +82,7 @@ export class Net extends EventTarget {
       for (let i = 0; i < 5; i++) setTimeout(() => this.#ping(), i * 150);
       clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.#ping(), 15_000);
-      this.send('join', this.join);
+      this.send('auth', { token: this.token });
     };
 
     ws.onmessage = (e) => {
@@ -76,17 +90,30 @@ export class Net extends EventTarget {
       const msg = decodeServer(new Uint8Array(e.data));
       if (!msg?.case) return;
       if (msg.case === 'pong') return this.#onPong(msg.value);
+      if (msg.case === 'auth') return this.#onAuth(msg.value);
       this.#emit('message', msg);
     };
 
     ws.onclose = () => {
       clearInterval(this.pingTimer);
-      if (this.closedByUser) return;
+      if (this.ws !== ws) return;
+      this.authed = false;
       this.#emit('status', 'offline');
-      const delay = Math.min(1000 * 2 ** this.retry, 10_000);
+      const delay = this.retry === 0 ? 0 : Math.min(1000 * 2 ** (this.retry - 1), 10_000);
       this.retry++;
       setTimeout(() => this.#open(), delay);
     };
+  }
+
+  #onAuth(result) {
+    if (result.ok) {
+      this.authed = true;
+      if (result.token) this.token = result.token;
+      if (this.join) this.send('join', this.join);
+    } else {
+      this.token = '';
+    }
+    this.#emit('auth', result);
   }
 
   #ping() {

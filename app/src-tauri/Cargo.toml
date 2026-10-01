@@ -1,8 +1,8 @@
 [package]
-name = "watching-films"
+name = "pushtowatch"
 version = "0.1.0"
-description = "Watching Films — совместный просмотр"
-authors = ["Watching Films"]
+description = "PushToWatch — совместный просмотр"
+authors = ["PushToWatch"]
 license = ""
 repository = ""
 edition = "2024"
@@ -11,7 +11,7 @@ rust-version = "1.90"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
-name = "watching_films_lib"
+name = "pushtowatch_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

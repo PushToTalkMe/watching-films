@@ -20,9 +20,11 @@ export declare type User = Message<"wf.User"> & {
   id: string;
 
   /**
-   * @generated from field: string name = 2;
+   * E2E
+   *
+   * @generated from field: bytes name = 2;
    */
-  name: string;
+  name: Uint8Array;
 };
 
 /**
@@ -38,29 +40,26 @@ export declare const UserSchema: GenMessage<User>;
  */
 export declare type Playback = Message<"wf.Playback"> & {
   /**
-   * @generated from field: string src = 1;
+   * E2E: JSON {url, title}; empty = nothing selected
+   *
+   * @generated from field: bytes source = 1;
    */
-  src: string;
+  source: Uint8Array;
 
   /**
-   * @generated from field: string title = 2;
-   */
-  title: string;
-
-  /**
-   * @generated from field: bool playing = 3;
+   * @generated from field: bool playing = 2;
    */
   playing: boolean;
 
   /**
-   * @generated from field: double pos = 4;
+   * @generated from field: double pos = 3;
    */
   pos: number;
 
   /**
    * ms since epoch
    *
-   * @generated from field: double at = 5;
+   * @generated from field: double at = 4;
    */
   at: number;
 };
@@ -76,19 +75,23 @@ export declare const PlaybackSchema: GenMessage<Playback>;
  */
 export declare type ChatMessage = Message<"wf.ChatMessage"> & {
   /**
-   * @generated from field: string from = 1;
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * user id
+   *
+   * @generated from field: string from = 2;
    */
   from: string;
 
   /**
-   * @generated from field: string name = 2;
+   * E2E
+   *
+   * @generated from field: bytes text = 3;
    */
-  name: string;
-
-  /**
-   * @generated from field: string text = 3;
-   */
-  text: string;
+  text: Uint8Array;
 
   /**
    * ms since epoch
@@ -96,6 +99,11 @@ export declare type ChatMessage = Message<"wf.ChatMessage"> & {
    * @generated from field: double ts = 4;
    */
   ts: number;
+
+  /**
+   * @generated from field: repeated wf.Reaction reactions = 5;
+   */
+  reactions: Reaction[];
 };
 
 /**
@@ -103,6 +111,36 @@ export declare type ChatMessage = Message<"wf.ChatMessage"> & {
  * Use `create(ChatMessageSchema)` to create a new message.
  */
 export declare const ChatMessageSchema: GenMessage<ChatMessage>;
+
+/**
+ * @generated from message wf.Reaction
+ */
+export declare type Reaction = Message<"wf.Reaction"> & {
+  /**
+   * opaque HMAC of the emoji, lets the server group equal reactions
+   *
+   * @generated from field: string tag = 1;
+   */
+  tag: string;
+
+  /**
+   * E2E
+   *
+   * @generated from field: bytes emoji = 2;
+   */
+  emoji: Uint8Array;
+
+  /**
+   * @generated from field: repeated string user_ids = 3;
+   */
+  userIds: string[];
+};
+
+/**
+ * Describes the message wf.Reaction.
+ * Use `create(ReactionSchema)` to create a new message.
+ */
+export declare const ReactionSchema: GenMessage<Reaction>;
 
 /**
  * @generated from message wf.ClientMessage
@@ -141,6 +179,18 @@ export declare type ClientMessage = Message<"wf.ClientMessage"> & {
      */
     value: Control;
     case: "control";
+  } | {
+    /**
+     * @generated from field: wf.React react = 6;
+     */
+    value: React;
+    case: "react";
+  } | {
+    /**
+     * @generated from field: wf.Auth auth = 7;
+     */
+    value: Auth;
+    case: "auth";
   } | { case: undefined; value?: undefined };
 };
 
@@ -149,6 +199,30 @@ export declare type ClientMessage = Message<"wf.ClientMessage"> & {
  * Use `create(ClientMessageSchema)` to create a new message.
  */
 export declare const ClientMessageSchema: GenMessage<ClientMessage>;
+
+/**
+ * Access check, required before Join when the server has ACCESS_PASSWORD set.
+ * Send the password once; afterwards the token returned in AuthResult.
+ *
+ * @generated from message wf.Auth
+ */
+export declare type Auth = Message<"wf.Auth"> & {
+  /**
+   * @generated from field: string password = 1;
+   */
+  password: string;
+
+  /**
+   * @generated from field: string token = 2;
+   */
+  token: string;
+};
+
+/**
+ * Describes the message wf.Auth.
+ * Use `create(AuthSchema)` to create a new message.
+ */
+export declare const AuthSchema: GenMessage<Auth>;
 
 /**
  * @generated from message wf.Ping
@@ -173,14 +247,25 @@ export declare const PingSchema: GenMessage<Ping>;
  */
 export declare type Join = Message<"wf.Join"> & {
   /**
+   * derived from the room code, reveals nothing about the key
+   *
    * @generated from field: string room = 1;
    */
   room: string;
 
   /**
-   * @generated from field: string name = 2;
+   * E2E
+   *
+   * @generated from field: bytes name = 2;
    */
-  name: string;
+  name: Uint8Array;
+
+  /**
+   * Stable per-tab id so reactions and "my messages" survive reconnects.
+   *
+   * @generated from field: string client_id = 3;
+   */
+  clientId: string;
 };
 
 /**
@@ -194,9 +279,11 @@ export declare const JoinSchema: GenMessage<Join>;
  */
 export declare type SendChat = Message<"wf.SendChat"> & {
   /**
-   * @generated from field: string text = 1;
+   * E2E
+   *
+   * @generated from field: bytes text = 1;
    */
-  text: string;
+  text: Uint8Array;
 };
 
 /**
@@ -210,9 +297,11 @@ export declare const SendChatSchema: GenMessage<SendChat>;
  */
 export declare type SetSource = Message<"wf.SetSource"> & {
   /**
-   * @generated from field: string url = 1;
+   * E2E
+   *
+   * @generated from field: bytes source = 1;
    */
-  url: string;
+  source: Uint8Array;
 };
 
 /**
@@ -243,6 +332,36 @@ export declare type Control = Message<"wf.Control"> & {
  * Use `create(ControlSchema)` to create a new message.
  */
 export declare const ControlSchema: GenMessage<Control>;
+
+/**
+ * Toggles the current user's reaction on a message.
+ *
+ * @generated from message wf.React
+ */
+export declare type React = Message<"wf.React"> & {
+  /**
+   * @generated from field: string message_id = 1;
+   */
+  messageId: string;
+
+  /**
+   * @generated from field: string tag = 2;
+   */
+  tag: string;
+
+  /**
+   * E2E
+   *
+   * @generated from field: bytes emoji = 3;
+   */
+  emoji: Uint8Array;
+};
+
+/**
+ * Describes the message wf.React.
+ * Use `create(ReactSchema)` to create a new message.
+ */
+export declare const ReactSchema: GenMessage<React>;
 
 /**
  * @generated from message wf.ServerMessage
@@ -293,6 +412,18 @@ export declare type ServerMessage = Message<"wf.ServerMessage"> & {
      */
     value: ErrorNotice;
     case: "error";
+  } | {
+    /**
+     * @generated from field: wf.ReactionUpdate reaction = 8;
+     */
+    value: ReactionUpdate;
+    case: "reaction";
+  } | {
+    /**
+     * @generated from field: wf.AuthResult auth = 9;
+     */
+    value: AuthResult;
+    case: "auth";
   } | { case: undefined; value?: undefined };
 };
 
@@ -301,6 +432,41 @@ export declare type ServerMessage = Message<"wf.ServerMessage"> & {
  * Use `create(ServerMessageSchema)` to create a new message.
  */
 export declare const ServerMessageSchema: GenMessage<ServerMessage>;
+
+/**
+ * @generated from message wf.AuthResult
+ */
+export declare type AuthResult = Message<"wf.AuthResult"> & {
+  /**
+   * @generated from field: bool ok = 1;
+   */
+  ok: boolean;
+
+  /**
+   * store and use instead of the password next time
+   *
+   * @generated from field: string token = 2;
+   */
+  token: string;
+
+  /**
+   * false when the server has no access password
+   *
+   * @generated from field: bool required = 3;
+   */
+  required: boolean;
+
+  /**
+   * @generated from field: string error = 4;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message wf.AuthResult.
+ * Use `create(AuthResultSchema)` to create a new message.
+ */
+export declare const AuthResultSchema: GenMessage<AuthResult>;
 
 /**
  * @generated from message wf.Pong
@@ -337,6 +503,8 @@ export declare type Joined = Message<"wf.Joined"> & {
   you?: User | undefined;
 
   /**
+   * currently in the room
+   *
    * @generated from field: repeated wf.User users = 2;
    */
   users: User[];
@@ -350,6 +518,20 @@ export declare type Joined = Message<"wf.Joined"> & {
    * @generated from field: wf.Playback playback = 4;
    */
   playback?: Playback | undefined;
+
+  /**
+   * everyone seen in the room, to name authors of old messages
+   *
+   * @generated from field: repeated wf.User known = 5;
+   */
+  known: User[];
+
+  /**
+   * used by clients to stream Drive files
+   *
+   * @generated from field: string google_api_key = 6;
+   */
+  googleApiKey: string;
 };
 
 /**
@@ -379,14 +561,19 @@ export declare const UserListSchema: GenMessage<UserList>;
  */
 export declare type SystemNotice = Message<"wf.SystemNotice"> & {
   /**
-   * @generated from field: string text = 1;
+   * @generated from field: wf.SystemNotice.Kind kind = 1;
    */
-  text: string;
+  kind: SystemNotice_Kind;
+
+  /**
+   * @generated from field: string user_id = 2;
+   */
+  userId: string;
 
   /**
    * ms since epoch
    *
-   * @generated from field: double ts = 2;
+   * @generated from field: double ts = 3;
    */
   ts: number;
 };
@@ -398,6 +585,31 @@ export declare type SystemNotice = Message<"wf.SystemNotice"> & {
 export declare const SystemNoticeSchema: GenMessage<SystemNotice>;
 
 /**
+ * @generated from enum wf.SystemNotice.Kind
+ */
+export enum SystemNotice_Kind {
+  /**
+   * @generated from enum value: KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: KIND_JOIN = 1;
+   */
+  JOIN = 1,
+
+  /**
+   * @generated from enum value: KIND_LEAVE = 2;
+   */
+  LEAVE = 2,
+}
+
+/**
+ * Describes the enum wf.SystemNotice.Kind.
+ */
+export declare const SystemNotice_KindSchema: GenEnum<SystemNotice_Kind>;
+
+/**
  * @generated from message wf.PlaybackUpdate
  */
 export declare type PlaybackUpdate = Message<"wf.PlaybackUpdate"> & {
@@ -407,6 +619,8 @@ export declare type PlaybackUpdate = Message<"wf.PlaybackUpdate"> & {
   playback?: Playback | undefined;
 
   /**
+   * user id
+   *
    * @generated from field: string by = 2;
    */
   by: string;
@@ -422,6 +636,27 @@ export declare type PlaybackUpdate = Message<"wf.PlaybackUpdate"> & {
  * Use `create(PlaybackUpdateSchema)` to create a new message.
  */
 export declare const PlaybackUpdateSchema: GenMessage<PlaybackUpdate>;
+
+/**
+ * @generated from message wf.ReactionUpdate
+ */
+export declare type ReactionUpdate = Message<"wf.ReactionUpdate"> & {
+  /**
+   * @generated from field: string message_id = 1;
+   */
+  messageId: string;
+
+  /**
+   * @generated from field: repeated wf.Reaction reactions = 2;
+   */
+  reactions: Reaction[];
+};
+
+/**
+ * Describes the message wf.ReactionUpdate.
+ * Use `create(ReactionUpdateSchema)` to create a new message.
+ */
+export declare const ReactionUpdateSchema: GenMessage<ReactionUpdate>;
 
 /**
  * @generated from message wf.ErrorNotice

@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-  watching_films_lib::run();
+  pushtowatch_lib::run();
 }

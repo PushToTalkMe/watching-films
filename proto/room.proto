@@ -1,28 +1,40 @@
-﻿syntax = "proto3";
+syntax = "proto3";
 
 package wf;
+
+// End-to-end encryption: every `bytes` field marked E2E is AES-256-GCM ciphertext
+// produced by clients with the room key (derived from the room code, which the server
+// never sees). The server stores and relays these blobs without being able to read them.
+// Playback control (play/pause/seek positions) is intentionally plaintext so the server
+// can keep the authoritative room state.
 
 // ---------- Shared types ----------
 
 message User {
   string id = 1;
-  string name = 2;
+  bytes name = 2; // E2E
 }
 
 // Room playback state. `pos` is the position (seconds) at server time `at` (ms).
 message Playback {
-  string src = 1;
-  string title = 2;
-  bool playing = 3;
-  double pos = 4;
-  double at = 5; // ms since epoch
+  bytes source = 1; // E2E: JSON {url, title}; empty = nothing selected
+  bool playing = 2;
+  double pos = 3;
+  double at = 4; // ms since epoch
 }
 
 message ChatMessage {
-  string from = 1;
-  string name = 2;
-  string text = 3;
+  string id = 1;
+  string from = 2; // user id
+  bytes text = 3; // E2E
   double ts = 4; // ms since epoch
+  repeated Reaction reactions = 5;
+}
+
+message Reaction {
+  string tag = 1; // opaque HMAC of the emoji, lets the server group equal reactions
+  bytes emoji = 2; // E2E
+  repeated string user_ids = 3;
 }
 
 enum Action {
@@ -42,7 +54,16 @@ message ClientMessage {
     SendChat chat = 3;
     SetSource source = 4;
     Control control = 5;
+    React react = 6;
+    Auth auth = 7;
   }
+}
+
+// Access check, required before Join when the server has ACCESS_PASSWORD set.
+// Send the password once; afterwards the token returned in AuthResult.
+message Auth {
+  string password = 1;
+  string token = 2;
 }
 
 message Ping {
@@ -50,22 +71,31 @@ message Ping {
 }
 
 message Join {
-  string room = 1;
-  string name = 2;
+  string room = 1; // derived from the room code, reveals nothing about the key
+  bytes name = 2; // E2E
+  // Stable per-tab id so reactions and "my messages" survive reconnects.
+  string client_id = 3;
 }
 
 message SendChat {
-  string text = 1;
+  bytes text = 1; // E2E
 }
 
 message SetSource {
-  string url = 1;
+  bytes source = 1; // E2E
 }
 
 // action: PLAY / PAUSE / SEEK
 message Control {
   Action action = 1;
   optional double pos = 2;
+}
+
+// Toggles the current user's reaction on a message.
+message React {
+  string message_id = 1;
+  string tag = 2;
+  bytes emoji = 3; // E2E
 }
 
 // ---------- Server -> Client ----------
@@ -79,7 +109,16 @@ message ServerMessage {
     SystemNotice system = 5;
     PlaybackUpdate playback = 6;
     ErrorNotice error = 7;
+    ReactionUpdate reaction = 8;
+    AuthResult auth = 9;
   }
+}
+
+message AuthResult {
+  bool ok = 1;
+  string token = 2; // store and use instead of the password next time
+  bool required = 3; // false when the server has no access password
+  string error = 4;
 }
 
 message Pong {
@@ -89,9 +128,11 @@ message Pong {
 
 message Joined {
   User you = 1;
-  repeated User users = 2;
+  repeated User users = 2; // currently in the room
   repeated ChatMessage history = 3;
   Playback playback = 4;
+  repeated User known = 5; // everyone seen in the room, to name authors of old messages
+  string google_api_key = 6; // used by clients to stream Drive files
 }
 
 message UserList {
@@ -99,14 +140,25 @@ message UserList {
 }
 
 message SystemNotice {
-  string text = 1;
-  double ts = 2; // ms since epoch
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_JOIN = 1;
+    KIND_LEAVE = 2;
+  }
+  Kind kind = 1;
+  string user_id = 2;
+  double ts = 3; // ms since epoch
 }
 
 message PlaybackUpdate {
   Playback playback = 1;
-  string by = 2;
+  string by = 2; // user id
   Action action = 3;
+}
+
+message ReactionUpdate {
+  string message_id = 1;
+  repeated Reaction reactions = 2;
 }
 
 message ErrorNotice {

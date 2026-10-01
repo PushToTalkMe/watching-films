@@ -1,25 +1,37 @@
-# Watching Films
+# PushToWatch
 
 Совместный просмотр фильмов с Google Drive в приватной комнате с чатом.
 
 - `server/` — uWebSockets.js, комнаты в памяти, синхронизация воспроизведения
-- `app/` — клиент (Vite, обычный JS), позже будет упакован в .exe/.apk через Tauri
+- `app/` — клиент (Vite, обычный JS), упаковывается в .exe/.apk через Tauri
 - `proto/room.proto` — протокол (protobuf), код генерируется в `shared/gen`
 - `shared/` — сгенерированные типы и функции `encode*`/`decode*` для сервера и клиента
+
+## Безопасность
+
+- **Пароль доступа** (`ACCESS_PASSWORD` в `server/.env`) проверяет сервер. После входа устройство
+  хранит токен (не пароль); смена пароля отзывает все токены. Не больше 5 неверных попыток
+  в минуту с одного IP (`TRUST_PROXY=1`, если сервер за reverse proxy).
+- **Сквозное шифрование** (`shared/crypto.js`): код комнаты — 128-битный секрет. Из него HKDF
+  выводит id комнаты для сервера и ключ AES-256-GCM. Шифруются сообщения, имена, реакции и
+  ссылка на фильм; длина скрыта дополнением до 32 байт. Сервер видит только шифротекст и
+  открытые команды плеера (пуск/пауза/позиция). Код передаётся в `#` ссылки и на сервер
+  не попадает.
+- Web Crypto работает только в защищённом контексте: HTTPS, `localhost` или установленное
+  приложение. Открыть клиент с телефона по `http://<IP>:5173` не получится — используйте APK.
+- Для продакшена сервер нужно поставить за TLS (`wss://`).
 
 ## Запуск
 
 ```sh
 npm install
-cp server/.env.example server/.env   # указать GOOGLE_API_KEY
+cp server/.env.example server/.env   # GOOGLE_API_KEY, ACCESS_PASSWORD
 npm run dev                          # сервер :3001 + клиент http://localhost:5173
 ```
 
-С телефона в той же Wi-Fi-сети: `http://<IP-компьютера>:5173`.
+Тест сервера: `npm run test -w server` (с `ACCESS_PASSWORD` в окружении — вместе с проверкой пароля).
 
 После изменения `proto/room.proto`: `npm run proto`.
-
-Тест сервера (при запущенном сервере): `npm run test -w server`.
 
 ## Десктоп (Windows, Tauri)
 
@@ -38,6 +50,7 @@ npm run build:desktop   # установщик: app/src-tauri/target/release/bun
 Нужны JDK 21, Android SDK (platform 36/37, build-tools, NDK 28) и переменные
 `JAVA_HOME`, `ANDROID_HOME`, `NDK_HOME`, плюс Rust-цели:
 `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`.
+На Windows должен быть включён «Режим разработчика» (Tauri создаёт символические ссылки).
 
 ```sh
 npm run build:android

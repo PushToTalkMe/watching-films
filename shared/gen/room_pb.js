@@ -8,7 +8,7 @@ import { enumDesc, fileDesc, messageDesc, tsEnum } from "@bufbuild/protobuf/code
  * Describes the file room.proto.
  */
 export const file_room = /*@__PURE__*/
-  fileDesc("Cgpyb29tLnByb3RvEgJ3ZiIgCgRVc2VyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkiUAoIUGxheWJhY2sSCwoDc3JjGAEgASgJEg0KBXRpdGxlGAIgASgJEg8KB3BsYXlpbmcYAyABKAgSCwoDcG9zGAQgASgBEgoKAmF0GAUgASgBIkMKC0NoYXRNZXNzYWdlEgwKBGZyb20YASABKAkSDAoEbmFtZRgCIAEoCRIMCgR0ZXh0GAMgASgJEgoKAnRzGAQgASgBIqkBCg1DbGllbnRNZXNzYWdlEhgKBHBpbmcYASABKAsyCC53Zi5QaW5nSAASGAoEam9pbhgCIAEoCzIILndmLkpvaW5IABIcCgRjaGF0GAMgASgLMgwud2YuU2VuZENoYXRIABIfCgZzb3VyY2UYBCABKAsyDS53Zi5TZXRTb3VyY2VIABIeCgdjb250cm9sGAUgASgLMgsud2YuQ29udHJvbEgAQgUKA21zZyISCgRQaW5nEgoKAmN0GAEgASgBIiIKBEpvaW4SDAoEcm9vbRgBIAEoCRIMCgRuYW1lGAIgASgJIhgKCFNlbmRDaGF0EgwKBHRleHQYASABKAkiGAoJU2V0U291cmNlEgsKA3VybBgBIAEoCSI/CgdDb250cm9sEhoKBmFjdGlvbhgBIAEoDjIKLndmLkFjdGlvbhIQCgNwb3MYAiABKAFIAIgBAUIGCgRfcG9zIvwBCg1TZXJ2ZXJNZXNzYWdlEhgKBHBvbmcYASABKAsyCC53Zi5Qb25nSAASHAoGam9pbmVkGAIgASgLMgoud2YuSm9pbmVkSAASHQoFdXNlcnMYAyABKAsyDC53Zi5Vc2VyTGlzdEgAEh8KBGNoYXQYBCABKAsyDy53Zi5DaGF0TWVzc2FnZUgAEiIKBnN5c3RlbRgFIAEoCzIQLndmLlN5c3RlbU5vdGljZUgAEiYKCHBsYXliYWNrGAYgASgLMhIud2YuUGxheWJhY2tVcGRhdGVIABIgCgVlcnJvchgHIAEoCzIPLndmLkVycm9yTm90aWNlSABCBQoDbXNnIh4KBFBvbmcSCgoCY3QYASABKAESCgoCc3QYAiABKAEiegoGSm9pbmVkEhUKA3lvdRgBIAEoCzIILndmLlVzZXISFwoFdXNlcnMYAiADKAsyCC53Zi5Vc2VyEiAKB2hpc3RvcnkYAyADKAsyDy53Zi5DaGF0TWVzc2FnZRIeCghwbGF5YmFjaxgEIAEoCzIMLndmLlBsYXliYWNrIiMKCFVzZXJMaXN0EhcKBXVzZXJzGAEgAygLMggud2YuVXNlciIoCgxTeXN0ZW1Ob3RpY2USDAoEdGV4dBgBIAEoCRIKCgJ0cxgCIAEoASJYCg5QbGF5YmFja1VwZGF0ZRIeCghwbGF5YmFjaxgBIAEoCzIMLndmLlBsYXliYWNrEgoKAmJ5GAIgASgJEhoKBmFjdGlvbhgDIAEoDjIKLndmLkFjdGlvbiIaCgtFcnJvck5vdGljZRILCgNtc2cYASABKAkqZwoGQWN0aW9uEhYKEkFDVElPTl9VTlNQRUNJRklFRBAAEg8KC0FDVElPTl9QTEFZEAESEAoMQUNUSU9OX1BBVVNFEAISDwoLQUNUSU9OX1NFRUsQAxIRCg1BQ1RJT05fU09VUkNFEARiBnByb3RvMw");
+  fileDesc("Cgpyb29tLnByb3RvEgJ3ZiIgCgRVc2VyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAwiRAoIUGxheWJhY2sSDgoGc291cmNlGAEgASgMEg8KB3BsYXlpbmcYAiABKAgSCwoDcG9zGAMgASgBEgoKAmF0GAQgASgBImIKC0NoYXRNZXNzYWdlEgoKAmlkGAEgASgJEgwKBGZyb20YAiABKAkSDAoEdGV4dBgDIAEoDBIKCgJ0cxgEIAEoARIfCglyZWFjdGlvbnMYBSADKAsyDC53Zi5SZWFjdGlvbiI4CghSZWFjdGlvbhILCgN0YWcYASABKAkSDQoFZW1vamkYAiABKAwSEAoIdXNlcl9pZHMYAyADKAki3wEKDUNsaWVudE1lc3NhZ2USGAoEcGluZxgBIAEoCzIILndmLlBpbmdIABIYCgRqb2luGAIgASgLMggud2YuSm9pbkgAEhwKBGNoYXQYAyABKAsyDC53Zi5TZW5kQ2hhdEgAEh8KBnNvdXJjZRgEIAEoCzINLndmLlNldFNvdXJjZUgAEh4KB2NvbnRyb2wYBSABKAsyCy53Zi5Db250cm9sSAASGgoFcmVhY3QYBiABKAsyCS53Zi5SZWFjdEgAEhgKBGF1dGgYByABKAsyCC53Zi5BdXRoSABCBQoDbXNnIicKBEF1dGgSEAoIcGFzc3dvcmQYASABKAkSDQoFdG9rZW4YAiABKAkiEgoEUGluZxIKCgJjdBgBIAEoASI1CgRKb2luEgwKBHJvb20YASABKAkSDAoEbmFtZRgCIAEoDBIRCgljbGllbnRfaWQYAyABKAkiGAoIU2VuZENoYXQSDAoEdGV4dBgBIAEoDCIbCglTZXRTb3VyY2USDgoGc291cmNlGAEgASgMIj8KB0NvbnRyb2wSGgoGYWN0aW9uGAEgASgOMgoud2YuQWN0aW9uEhAKA3BvcxgCIAEoAUgAiAEBQgYKBF9wb3MiNwoFUmVhY3QSEgoKbWVzc2FnZV9pZBgBIAEoCRILCgN0YWcYAiABKAkSDQoFZW1vamkYAyABKAwixAIKDVNlcnZlck1lc3NhZ2USGAoEcG9uZxgBIAEoCzIILndmLlBvbmdIABIcCgZqb2luZWQYAiABKAsyCi53Zi5Kb2luZWRIABIdCgV1c2VycxgDIAEoCzIMLndmLlVzZXJMaXN0SAASHwoEY2hhdBgEIAEoCzIPLndmLkNoYXRNZXNzYWdlSAASIgoGc3lzdGVtGAUgASgLMhAud2YuU3lzdGVtTm90aWNlSAASJgoIcGxheWJhY2sYBiABKAsyEi53Zi5QbGF5YmFja1VwZGF0ZUgAEiAKBWVycm9yGAcgASgLMg8ud2YuRXJyb3JOb3RpY2VIABImCghyZWFjdGlvbhgIIAEoCzISLndmLlJlYWN0aW9uVXBkYXRlSAASHgoEYXV0aBgJIAEoCzIOLndmLkF1dGhSZXN1bHRIAEIFCgNtc2ciSAoKQXV0aFJlc3VsdBIKCgJvaxgBIAEoCBINCgV0b2tlbhgCIAEoCRIQCghyZXF1aXJlZBgDIAEoCBINCgVlcnJvchgEIAEoCSIeCgRQb25nEgoKAmN0GAEgASgBEgoKAnN0GAIgASgBIqsBCgZKb2luZWQSFQoDeW91GAEgASgLMggud2YuVXNlchIXCgV1c2VycxgCIAMoCzIILndmLlVzZXISIAoHaGlzdG9yeRgDIAMoCzIPLndmLkNoYXRNZXNzYWdlEh4KCHBsYXliYWNrGAQgASgLMgwud2YuUGxheWJhY2sSFwoFa25vd24YBSADKAsyCC53Zi5Vc2VyEhYKDmdvb2dsZV9hcGlfa2V5GAYgASgJIiMKCFVzZXJMaXN0EhcKBXVzZXJzGAEgAygLMggud2YuVXNlciKNAQoMU3lzdGVtTm90aWNlEiMKBGtpbmQYASABKA4yFS53Zi5TeXN0ZW1Ob3RpY2UuS2luZBIPCgd1c2VyX2lkGAIgASgJEgoKAnRzGAMgASgBIjsKBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEg0KCUtJTkRfSk9JThABEg4KCktJTkRfTEVBVkUQAiJYCg5QbGF5YmFja1VwZGF0ZRIeCghwbGF5YmFjaxgBIAEoCzIMLndmLlBsYXliYWNrEgoKAmJ5GAIgASgJEhoKBmFjdGlvbhgDIAEoDjIKLndmLkFjdGlvbiJFCg5SZWFjdGlvblVwZGF0ZRISCgptZXNzYWdlX2lkGAEgASgJEh8KCXJlYWN0aW9ucxgCIAMoCzIMLndmLlJlYWN0aW9uIhoKC0Vycm9yTm90aWNlEgsKA21zZxgBIAEoCSpnCgZBY3Rpb24SFgoSQUNUSU9OX1VOU1BFQ0lGSUVEEAASDwoLQUNUSU9OX1BMQVkQARIQCgxBQ1RJT05fUEFVU0UQAhIPCgtBQ1RJT05fU0VFSxADEhEKDUFDVElPTl9TT1VSQ0UQBGIGcHJvdG8z");
 
 /**
  * Describes the message wf.User.
@@ -32,95 +32,142 @@ export const ChatMessageSchema = /*@__PURE__*/
   messageDesc(file_room, 2);
 
 /**
+ * Describes the message wf.Reaction.
+ * Use `create(ReactionSchema)` to create a new message.
+ */
+export const ReactionSchema = /*@__PURE__*/
+  messageDesc(file_room, 3);
+
+/**
  * Describes the message wf.ClientMessage.
  * Use `create(ClientMessageSchema)` to create a new message.
  */
 export const ClientMessageSchema = /*@__PURE__*/
-  messageDesc(file_room, 3);
+  messageDesc(file_room, 4);
+
+/**
+ * Describes the message wf.Auth.
+ * Use `create(AuthSchema)` to create a new message.
+ */
+export const AuthSchema = /*@__PURE__*/
+  messageDesc(file_room, 5);
 
 /**
  * Describes the message wf.Ping.
  * Use `create(PingSchema)` to create a new message.
  */
 export const PingSchema = /*@__PURE__*/
-  messageDesc(file_room, 4);
+  messageDesc(file_room, 6);
 
 /**
  * Describes the message wf.Join.
  * Use `create(JoinSchema)` to create a new message.
  */
 export const JoinSchema = /*@__PURE__*/
-  messageDesc(file_room, 5);
+  messageDesc(file_room, 7);
 
 /**
  * Describes the message wf.SendChat.
  * Use `create(SendChatSchema)` to create a new message.
  */
 export const SendChatSchema = /*@__PURE__*/
-  messageDesc(file_room, 6);
+  messageDesc(file_room, 8);
 
 /**
  * Describes the message wf.SetSource.
  * Use `create(SetSourceSchema)` to create a new message.
  */
 export const SetSourceSchema = /*@__PURE__*/
-  messageDesc(file_room, 7);
+  messageDesc(file_room, 9);
 
 /**
  * Describes the message wf.Control.
  * Use `create(ControlSchema)` to create a new message.
  */
 export const ControlSchema = /*@__PURE__*/
-  messageDesc(file_room, 8);
+  messageDesc(file_room, 10);
+
+/**
+ * Describes the message wf.React.
+ * Use `create(ReactSchema)` to create a new message.
+ */
+export const ReactSchema = /*@__PURE__*/
+  messageDesc(file_room, 11);
 
 /**
  * Describes the message wf.ServerMessage.
  * Use `create(ServerMessageSchema)` to create a new message.
  */
 export const ServerMessageSchema = /*@__PURE__*/
-  messageDesc(file_room, 9);
+  messageDesc(file_room, 12);
+
+/**
+ * Describes the message wf.AuthResult.
+ * Use `create(AuthResultSchema)` to create a new message.
+ */
+export const AuthResultSchema = /*@__PURE__*/
+  messageDesc(file_room, 13);
 
 /**
  * Describes the message wf.Pong.
  * Use `create(PongSchema)` to create a new message.
  */
 export const PongSchema = /*@__PURE__*/
-  messageDesc(file_room, 10);
+  messageDesc(file_room, 14);
 
 /**
  * Describes the message wf.Joined.
  * Use `create(JoinedSchema)` to create a new message.
  */
 export const JoinedSchema = /*@__PURE__*/
-  messageDesc(file_room, 11);
+  messageDesc(file_room, 15);
 
 /**
  * Describes the message wf.UserList.
  * Use `create(UserListSchema)` to create a new message.
  */
 export const UserListSchema = /*@__PURE__*/
-  messageDesc(file_room, 12);
+  messageDesc(file_room, 16);
 
 /**
  * Describes the message wf.SystemNotice.
  * Use `create(SystemNoticeSchema)` to create a new message.
  */
 export const SystemNoticeSchema = /*@__PURE__*/
-  messageDesc(file_room, 13);
+  messageDesc(file_room, 17);
+
+/**
+ * Describes the enum wf.SystemNotice.Kind.
+ */
+export const SystemNotice_KindSchema = /*@__PURE__*/
+  enumDesc(file_room, 17, 0);
+
+/**
+ * @generated from enum wf.SystemNotice.Kind
+ */
+export const SystemNotice_Kind = /*@__PURE__*/
+  tsEnum(SystemNotice_KindSchema);
 
 /**
  * Describes the message wf.PlaybackUpdate.
  * Use `create(PlaybackUpdateSchema)` to create a new message.
  */
 export const PlaybackUpdateSchema = /*@__PURE__*/
-  messageDesc(file_room, 14);
+  messageDesc(file_room, 18);
+
+/**
+ * Describes the message wf.ReactionUpdate.
+ * Use `create(ReactionUpdateSchema)` to create a new message.
+ */
+export const ReactionUpdateSchema = /*@__PURE__*/
+  messageDesc(file_room, 19);
 
 /**
  * Describes the message wf.ErrorNotice.
  * Use `create(ErrorNoticeSchema)` to create a new message.
  */
 export const ErrorNoticeSchema = /*@__PURE__*/
-  messageDesc(file_room, 15);
+  messageDesc(file_room, 20);
 
 /**
  * Describes the enum wf.Action.
