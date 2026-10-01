@@ -1,0 +1,23 @@
+{
+  "name": "watching-films",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "server",
+    "app"
+  ],
+  "scripts": {
+    "proto": "buf generate",
+    "dev": "concurrently -n server,app -c blue,green \"npm run dev -w server\" \"npm run dev -w app\"",
+    "dev:desktop": "concurrently -n server,desktop -c blue,magenta \"npm run dev -w server\" \"npm run tauri dev -w app\"",
+    "build": "npm run build -w app",
+    "build:desktop": "npm run tauri build -w app",
+    "build:android": "npm run tauri -w app -- android build --apk --target aarch64 armv7",
+    "start": "npm run start -w server"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "^1.73.0",
+    "@bufbuild/protoc-gen-es": "^2.16.0",
+    "concurrently": "^9.1.2"
+  }
+}

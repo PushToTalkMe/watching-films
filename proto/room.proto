@@ -1,0 +1,114 @@
+﻿syntax = "proto3";
+
+package wf;
+
+// ---------- Shared types ----------
+
+message User {
+  string id = 1;
+  string name = 2;
+}
+
+// Room playback state. `pos` is the position (seconds) at server time `at` (ms).
+message Playback {
+  string src = 1;
+  string title = 2;
+  bool playing = 3;
+  double pos = 4;
+  double at = 5; // ms since epoch
+}
+
+message ChatMessage {
+  string from = 1;
+  string name = 2;
+  string text = 3;
+  double ts = 4; // ms since epoch
+}
+
+enum Action {
+  ACTION_UNSPECIFIED = 0;
+  ACTION_PLAY = 1;
+  ACTION_PAUSE = 2;
+  ACTION_SEEK = 3;
+  ACTION_SOURCE = 4;
+}
+
+// ---------- Client -> Server ----------
+
+message ClientMessage {
+  oneof msg {
+    Ping ping = 1;
+    Join join = 2;
+    SendChat chat = 3;
+    SetSource source = 4;
+    Control control = 5;
+  }
+}
+
+message Ping {
+  double ct = 1; // ms since epoch
+}
+
+message Join {
+  string room = 1;
+  string name = 2;
+}
+
+message SendChat {
+  string text = 1;
+}
+
+message SetSource {
+  string url = 1;
+}
+
+// action: PLAY / PAUSE / SEEK
+message Control {
+  Action action = 1;
+  optional double pos = 2;
+}
+
+// ---------- Server -> Client ----------
+
+message ServerMessage {
+  oneof msg {
+    Pong pong = 1;
+    Joined joined = 2;
+    UserList users = 3;
+    ChatMessage chat = 4;
+    SystemNotice system = 5;
+    PlaybackUpdate playback = 6;
+    ErrorNotice error = 7;
+  }
+}
+
+message Pong {
+  double ct = 1; // ms since epoch
+  double st = 2; // ms since epoch
+}
+
+message Joined {
+  User you = 1;
+  repeated User users = 2;
+  repeated ChatMessage history = 3;
+  Playback playback = 4;
+}
+
+message UserList {
+  repeated User users = 1;
+}
+
+message SystemNotice {
+  string text = 1;
+  double ts = 2; // ms since epoch
+}
+
+message PlaybackUpdate {
+  Playback playback = 1;
+  string by = 2;
+  Action action = 3;
+}
+
+message ErrorNotice {
+  string msg = 1;
+}

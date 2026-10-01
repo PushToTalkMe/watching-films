@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Watching Films</title>
+  </head>
+  <body>
+    <!-- Lobby -->
+    <section id="lobby" class="screen">
+      <div class="card">
+        <h1>🎬 Watching Films</h1>
+        <p class="muted">Совместный просмотр в приватной комнате</p>
+        <label>
+          Ваше имя
+          <input id="name" maxlength="32" placeholder="Например, Алекс" autocomplete="off" />
+        </label>
+        <button id="create" class="primary">Создать комнату</button>
+        <div class="divider"><span>или</span></div>
+        <label>
+          Код комнаты
+          <input id="room-code" placeholder="Вставьте код или ссылку" autocomplete="off" />
+        </label>
+        <button id="join">Войти</button>
+        <p id="lobby-error" class="error"></p>
+      </div>
+    </section>
+
+    <!-- Room -->
+    <section id="room" class="screen hidden">
+      <div class="layout">
+        <main class="stage">
+          <header class="topbar">
+            <div class="room-info">
+              <span class="muted">Комната</span>
+              <code id="room-id"></code>
+              <button id="copy-link" class="small">Копировать ссылку</button>
+            </div>
+            <span id="conn" class="conn">●</span>
+          </header>
+
+          <div id="player" class="player">
+            <video id="video" playsinline preload="auto"></video>
+            <div id="placeholder" class="overlay">Вставьте ссылку на фильм ниже</div>
+            <button id="unlock" class="overlay unlock hidden">▶ Нажмите, чтобы включить воспроизведение</button>
+            <div id="buffering" class="buffering hidden"></div>
+            <div class="controls">
+              <button id="play" class="icon" title="Пуск/пауза">▶</button>
+              <span id="time" class="time">0:00 / 0:00</span>
+              <input id="seek" type="range" min="0" max="1000" value="0" step="1" />
+              <button id="mute" class="icon" title="Звук">🔊</button>
+              <input id="volume" type="range" min="0" max="1" step="0.05" value="1" />
+              <button id="fullscreen" class="icon" title="Полный экран">⛶</button>
+            </div>
+          </div>
+
+          <form id="source-form" class="source">
+            <input id="source" placeholder="Ссылка на файл Google Drive (или прямая ссылка на .mp4)" autocomplete="off" />
+            <button class="primary">Включить</button>
+          </form>
+          <p id="now-playing" class="muted small-text"></p>
+        </main>
+
+        <aside class="side">
+          <div class="users">
+            <h3>В комнате <span id="user-count"></span></h3>
+            <ul id="users"></ul>
+          </div>
+          <div class="chat">
+            <ul id="messages"></ul>
+            <form id="chat-form">
+              <input id="chat-input" maxlength="1000" placeholder="Сообщение…" autocomplete="off" />
+              <button class="primary">➤</button>
+            </form>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <div id="toast" class="toast hidden"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
