@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { t } from './i18n.js';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥'];
 
@@ -6,41 +7,35 @@ const CATEGORIES = [
   {
     id: 'smileys',
     icon: 'smile',
-    label: 'Смайлы',
     emojis:
       '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😮‍💨 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 🥸 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 🥹 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👻 👽 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾 🙈 🙉 🙊',
   },
   {
     id: 'gestures',
     icon: 'hand',
-    label: 'Жесты',
     emojis:
       '👍 👎 👏 🙌 👐 🤲 🤝 🙏 ✌️ 🤞 🫰 🤟 🤘 🤙 👌 🤌 🤏 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 💪 🫡 🫶 🙋 🙅 🙆 🤷 🤦 🙇 💁 🧠 👀 👁️ 👄 💋',
   },
   {
     id: 'hearts',
     icon: 'heart',
-    label: 'Сердца',
     emojis: '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❤️‍🔥 ❤️‍🩹 💕 💞 💓 💗 💖 💘 💝 💟 ♥️ 💯 💢 💥 💫 💦 💨 🕳️ 💬 💭 💤',
   },
   {
     id: 'movie',
     icon: 'popcorn',
-    label: 'Кино и еда',
     emojis:
       '🍿 🎬 🎥 📽️ 🎞️ 📺 🎭 🎟️ 🎫 🏆 🥇 🎮 🎧 🎵 🎶 🎤 🥤 🧃 ☕ 🍵 🍺 🍻 🥂 🍷 🍸 🍹 🍕 🍔 🍟 🌭 🌮 🌯 🍣 🍜 🍝 🥗 🍩 🍪 🎂 🍰 🧁 🍫 🍬 🍭 🍦 🍓 🍉 🍌 🍎 🥑',
   },
   {
     id: 'misc',
     icon: 'sparkles',
-    label: 'Разное',
     emojis:
       '🔥 ✨ ⭐ 🌟 ⚡ ☀️ 🌙 🌈 ☁️ ❄️ 🌊 🎉 🎊 🎈 🎁 🎀 🪄 🔮 💎 👑 🚀 🛸 ⏰ ⏳ 📌 📍 🔔 🔕 📣 💡 🔑 🔒 🧸 🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🦄 🐝 🦋 🐢 🐍 🦖 🐙 🐬 🐳 🌹 🌸 🌻 🌵 🍀 ✅ ❌ ❓ ❗ ⚠️ 🆗 🆒 🆕 🔞',
   },
   {
     id: 'flags',
     icon: 'flag',
-    label: 'Флаги',
     emojis: '🏳️ 🏴 🏁 🚩 🏳️‍🌈 🇷🇺 🇺🇦 🇧🇾 🇰🇿 🇺🇸 🇬🇧 🇩🇪 🇫🇷 🇮🇹 🇪🇸 🇯🇵 🇰🇷 🇨🇳 🇹🇷 🇬🇪 🇦🇲 🇺🇿',
   },
 ].map((c) => ({ ...c, emojis: c.emojis.split(' ') }));
@@ -68,7 +63,7 @@ export function rememberEmoji(e) {
 export function isEmojiOnly(text) {
   const t = text.replace(/\s/g, '');
   if (!t || t.length > 40) return false;
-  if (!/^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️)+$/u.test(t)) return false;
+  if (!/^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f)+$/u.test(t)) return false;
   if (/^[\d#*]+$/.test(t)) return false;
   const count = typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter().segment(t)].length : t.length / 2;
   return count <= 3;
@@ -87,11 +82,6 @@ export class EmojiPicker {
       <div class="ep-body" tabindex="-1"></div>`;
     this.tabs = this.el.querySelector('.ep-tabs');
     this.body = this.el.querySelector('.ep-body');
-
-    const allTabs = [{ id: 'recent', icon: 'clock', label: 'Недавние' }, ...CATEGORIES];
-    this.tabs.innerHTML = allTabs
-      .map((c) => `<button type="button" class="ep-tab" data-cat="${c.id}" role="tab" title="${c.label}" aria-label="${c.label}">${icon(c.icon, 18)}</button>`)
-      .join('');
 
     this.tabs.addEventListener('click', (e) => {
       const btn = e.target.closest('.ep-tab');
@@ -117,12 +107,16 @@ export class EmojiPicker {
     });
   }
 
+  // Rendered on every open, so labels follow the current UI language.
   #render() {
     const recent = loadRecent();
     const sections = [
-      { id: 'recent', label: 'Недавние', emojis: recent.length ? recent : QUICK_REACTIONS },
+      { id: 'recent', icon: 'clock', emojis: recent.length ? recent : QUICK_REACTIONS },
       ...CATEGORIES,
-    ];
+    ].map((s) => ({ ...s, label: t(`emoji.${s.id}`) }));
+    this.tabs.innerHTML = sections
+      .map((c) => `<button type="button" class="ep-tab" data-cat="${c.id}" role="tab" title="${c.label}" aria-label="${c.label}">${icon(c.icon, 18)}</button>`)
+      .join('');
     this.body.innerHTML = sections
       .map(
         (s) => `

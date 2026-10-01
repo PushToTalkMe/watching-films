@@ -9,14 +9,16 @@ import { Chat, avatarHue, initials } from './chat.js';
 import { EmojiPicker } from './emoji.js';
 import { icon, hydrateIcons } from './icons.js';
 import { parseSourceInput, streamUrl } from './source.js';
+import { applyI18n, bindLangSelect, onLangChange, t } from './i18n.js';
 
 const IN_APP = isTauri();
-// Public web address of the client, used for shareable links (optional).
+// Public web address of the client, used for shareable links (optional in the apps).
 const PUBLIC_URL = import.meta.env.VITE_PUBLIC_URL || (IN_APP ? '' : `${location.origin}${location.pathname}`);
 const IDLE_MS = 3000;
 
 const $ = (id) => document.getElementById(id);
 hydrateIcons();
+applyI18n();
 
 const store = (kind) => ({
   get(k) {
@@ -47,14 +49,22 @@ const KEY_NAME = 'name';
 const KEY_LAST_ROOM = 'lastRoom';
 // Rooms created on this device: code -> owner secret (proves "I'm the creator" to the server).
 const KEY_OWNED = 'ownedRooms';
+// Invite guests: code -> room-scoped session token (reconnects/reloads without a new invite).
+const KEY_GUEST_TOKENS = 'guestTokens';
 
-function ownedRooms() {
+const readMap = (key) => {
   try {
-    return JSON.parse(local.get(KEY_OWNED) || '{}') || {};
+    return JSON.parse(local.get(key) || '{}') || {};
   } catch {
     return {};
   }
-}
+};
+const writeMapEntry = (key, k, v) => {
+  const map = readMap(key);
+  if (v) map[k] = v;
+  else delete map[k];
+  local.set(key, JSON.stringify(map));
+};
 
 // Per-tab id: survives reloads/reconnects, but two tabs are two different users.
 // (getRandomValues works outside secure contexts, unlike crypto.randomUUID.)
@@ -64,18 +74,18 @@ if (!clientId) {
   session.set('clientId', clientId);
 }
 
-/** Extracts a room code from an invite link (#code, ?room=code) or a bare code. */
-function parseRoomCode(input) {
-  const s = input.trim();
-  if (ROOM_CODE_RE.test(s)) return s;
+// Room links: "#<code>" or, for one-time invites, "#<code>.<invite token>".
+const LINK_RE = /^([A-Za-z0-9_-]{38})(?:\.([A-Za-z0-9_-]{22}))?$/;
+
+/** Parses a link, "#fragment" or bare "code[.invite]" into { code, invite }. */
+function parseLink(input) {
+  let s = String(input || '').trim();
   try {
     const url = new URL(s);
-    const fromHash = url.hash.replace(/^#/, '');
-    if (ROOM_CODE_RE.test(fromHash)) return fromHash;
-    return url.searchParams.get('room') || '';
-  } catch {
-    return s.replace(/^#/, '');
-  }
+    s = url.hash || url.searchParams.get('room') || '';
+  } catch {}
+  const m = s.replace(/^#/, '').match(LINK_RE);
+  return m ? { code: m[1], invite: m[2] || '' } : { code: '', invite: '' };
 }
 
 function fmtTime(sec) {
@@ -93,10 +103,10 @@ function toast(text) {
   el.textContent = text;
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
 }
 
-// ---------- Onboarding: connect → password → name → create/join → code ----------
+// ---------- Onboarding: connect → password (or invite) → name → create/join → code ----------
 
 const room = $('room');
 const roomBody = $('room-body');
@@ -110,75 +120,124 @@ let roomCode = '';
 let myId = null;
 let apiKey = '';
 let step = 'connecting';
-// Invite link: the code travels in the #fragment, which browsers never send to servers.
-let inviteCode = parseRoomCode(location.hash || new URLSearchParams(location.search).get('room') || '');
-if (!ROOM_CODE_RE.test(inviteCode)) inviteCode = '';
+let scopedCode = ''; // set when this device only has invite access to one room
+
+// Link opened from outside: room code (+ one-time invite). The code travels in the
+// #fragment, which browsers never send to servers. The invite is single-use, so drop it
+// from the address bar right away (reloads must not resend a burnt token).
+const opened = parseLink(location.hash || new URLSearchParams(location.search).get('room') || '');
+let pendingCode = opened.code;
+const openedInvite = opened.invite;
+if (openedInvite) history.replaceState(null, '', `${location.pathname}#${opened.code}`);
 
 const inLobby = () => !$('lobby').classList.contains('hidden');
+
+function renderGreeting() {
+  const name = local.get(KEY_NAME) || '';
+  const [before, after = ''] = t('choice.greeting', { name: '\u0000' }).split('\u0000');
+  const b = document.createElement('b');
+  b.textContent = name;
+  $('greeting').replaceChildren(before, b, after);
+}
 
 function showStep(name) {
   step = name;
   for (const el of document.querySelectorAll('.step')) el.classList.toggle('active', el.dataset.step === name);
-  const focus = { password: 'access-password', name: 'name', join: 'room-code' }[name];
+  const focus = { password: 'access-password', invite: 'invite-input', name: 'name', join: 'room-code' }[name];
   // Don't pop the keyboard on phones for steps the user may just skip through.
   if (focus && !matchMedia('(pointer: coarse)').matches) requestAnimationFrame(() => $(focus).focus());
   if (name === 'choice') {
-    $('greet-name').textContent = local.get(KEY_NAME) || '';
-    const last = local.get(KEY_LAST_ROOM);
-    $('resume').classList.toggle('hidden', !ROOM_CODE_RE.test(last || ''));
+    renderGreeting();
+    $('resume').classList.toggle('hidden', !ROOM_CODE_RE.test(local.get(KEY_LAST_ROOM) || ''));
   }
 }
 
-/** Where to go once access is granted. */
-function afterAuth() {
-  const name = local.get(KEY_NAME);
-  if (!name) return showStep('name');
-  if (inviteCode) return enterRoom(inviteCode);
+/** Where to go once access is granted (and after the name is known). */
+function proceed() {
+  if (!local.get(KEY_NAME)) return showStep('name');
+  if (pendingCode) return enterRoom(pendingCode);
+  if (scopedCode) return enterRoom(scopedCode);
   showStep('choice');
 }
 
 net.addEventListener('auth', ({ detail: r }) => {
-  const btn = $('password-submit');
-  btn.classList.remove('loading');
+  $('password-submit').classList.remove('loading');
+  $('invite-submit').classList.remove('loading');
   if (r.ok) {
-    if (r.token) local.set(KEY_TOKEN, r.token);
-    else local.remove(KEY_TOKEN);
-    if (inLobby() && (step === 'connecting' || step === 'password')) afterAuth();
+    if (r.room) {
+      // Invite access: valid for one room only.
+      scopedCode = pendingCode || roomCode;
+      if (scopedCode && r.token) writeMapEntry(KEY_GUEST_TOKENS, scopedCode, r.token);
+    } else {
+      scopedCode = '';
+      if (r.token) local.set(KEY_TOKEN, r.token);
+      else local.remove(KEY_TOKEN);
+    }
+    if (inLobby() && ['connecting', 'password', 'invite'].includes(step)) proceed();
     return;
   }
+  // Stale tokens are useless now: forget them.
   local.remove(KEY_TOKEN);
-  // Access revoked (password changed) while in a room: back to the start.
-  if (!inLobby()) leaveRoom();
-  $('password-error').textContent = r.error || '';
-  showStep('password');
+  if (pendingCode) writeMapEntry(KEY_GUEST_TOKENS, pendingCode, '');
+  scopedCode = '';
+  if (!inLobby()) leaveRoom(); // access revoked while in a room
+  const message = r.error ? t(`err.${r.error}`) : '';
+  if (step === 'invite') {
+    $('invite-error').textContent = message;
+  } else {
+    $('password-error').textContent = message;
+    showStep('password');
+  }
 });
 
+let connStatus = 'connecting';
+function renderConn() {
+  const el = $('conn');
+  el.className = `conn ${connStatus}`;
+  el.querySelector('.conn-text').textContent = t(`conn.${connStatus}`);
+  el.title = connStatus === 'offline' ? t('conn.offlineTitle') : t(`conn.${connStatus}`);
+  if (connStatus === 'offline' && inLobby() && step === 'connecting') $('connecting-sub').textContent = t('connecting.retry');
+}
 net.addEventListener('status', ({ detail }) => {
-  if (detail === 'offline' && inLobby() && step === 'connecting') {
-    $('connecting-sub').textContent = 'Сервер недоступен, пробуем снова…';
-  }
+  connStatus = detail;
+  renderConn();
 });
 
 $('password-form').onsubmit = (e) => {
   e.preventDefault();
   const pw = $('access-password').value;
-  if (!pw) return ($('password-error').textContent = 'Введите пароль');
+  if (!pw) return ($('password-error').textContent = t('err.enterPassword'));
   $('password-error').textContent = '';
   if (net.login(pw)) {
     $('password-submit').classList.add('loading');
     $('access-password').value = '';
-  } else $('password-error').textContent = 'Нет соединения с сервером';
+  } else $('password-error').textContent = t('err.noServer');
+};
+
+$('have-invite').onclick = () => {
+  $('invite-error').textContent = '';
+  $('invite-input').value = '';
+  showStep('invite');
+};
+$('invite-back').onclick = () => showStep('password');
+$('invite-form').onsubmit = (e) => {
+  e.preventDefault();
+  const { code, invite } = parseLink($('invite-input').value);
+  if (!code || !invite) return ($('invite-error').textContent = t('err.badInvite'));
+  $('invite-error').textContent = '';
+  pendingCode = code;
+  if (net.redeem(invite)) $('invite-submit').classList.add('loading');
+  else $('invite-error').textContent = t('err.noServer');
 };
 
 $('name').value = local.get(KEY_NAME) || '';
 $('name-form').onsubmit = (e) => {
   e.preventDefault();
   const name = $('name').value.trim();
-  if (!name) return ($('name-error').textContent = 'Введите имя');
+  if (!name) return ($('name-error').textContent = t('err.enterName'));
   $('name-error').textContent = '';
   local.set(KEY_NAME, name);
-  if (inviteCode) return enterRoom(inviteCode);
-  showStep('choice');
+  proceed();
 };
 $('name-back').onclick = () => showStep('choice');
 
@@ -191,7 +250,7 @@ $('change-name').onclick = () => {
 $('create').onclick = async () => {
   if (!cryptoAvailable()) return enterRoom('');
   const { code, ownerSecret } = await newRoom();
-  local.set(KEY_OWNED, JSON.stringify({ ...ownedRooms(), [code]: ownerSecret }));
+  writeMapEntry(KEY_OWNED, code, ownerSecret);
   enterRoom(code);
 };
 $('join-open').onclick = () => {
@@ -203,25 +262,25 @@ $('resume').onclick = () => enterRoom(local.get(KEY_LAST_ROOM));
 
 $('join-form').onsubmit = (e) => {
   e.preventDefault();
-  const code = parseRoomCode($('room-code').value);
-  if (!ROOM_CODE_RE.test(code)) return ($('join-error').textContent = 'Код комнаты — 22 символа, проверьте ещё раз');
+  const { code } = parseLink($('room-code').value);
+  if (!code) return ($('join-error').textContent = t('err.badCode'));
   enterRoom(code);
 };
 
 async function enterRoom(code) {
   if (!cryptoAvailable()) {
     // Web Crypto needs a secure context (https, localhost or the installed app).
-    $('join-error').textContent = 'Шифрование недоступно: откройте PushToWatch по HTTPS или в приложении';
+    $('join-error').textContent = t('err.cryptoUnavailable');
     return showStep('join');
   }
   try {
     keys = await openRoom(code);
   } catch {
-    $('join-error').textContent = 'Некорректный код комнаты';
+    $('join-error').textContent = t('err.bad_room');
     return showStep('join');
   }
   roomCode = code;
-  inviteCode = '';
+  pendingCode = '';
   local.set(KEY_LAST_ROOM, code);
   history.replaceState(null, '', `${location.pathname}#${code}`);
 
@@ -229,7 +288,7 @@ async function enterRoom(code) {
   room.classList.remove('hidden');
   $('room-id').textContent = code;
   $('messages').replaceChildren();
-  const ownerSecret = ownedRooms()[code];
+  const ownerSecret = readMap(KEY_OWNED)[code];
   net.enterRoom({
     room: keys.roomId,
     name: await keys.encrypt('name', local.get(KEY_NAME)),
@@ -245,20 +304,23 @@ function setOwner(owner) {
   isOwner = owner;
   room.classList.toggle('is-owner', owner);
   $('seek').disabled = !owner;
-  $('placeholder-title').textContent = owner ? 'Фильм ещё не выбран' : 'Ждём фильм';
-  $('placeholder-sub').textContent = owner
-    ? 'Вставьте ссылку на файл Google Drive'
-    : 'Создатель комнаты скоро включит фильм';
+  $('placeholder-title').textContent = t(owner ? 'player.ownerTitle' : 'player.guestTitle');
+  $('placeholder-sub').textContent = t(owner ? 'player.ownerSub' : 'player.guestSub');
 }
 
 function leaveRoom() {
+  // An invite guest has no access beyond that room: reconnect with the full token (if any).
+  const wasScoped = !!scopedCode;
+  net.token = local.get(KEY_TOKEN) || '';
   net.leaveRoom();
   exitFullscreen();
+  if (inviteDialog.open) inviteDialog.close();
   player.apply({ src: '', title: '', playing: false, pos: 0, at: 0 });
   onPlaybackUi({ src: '', playing: false });
   $('messages').replaceChildren();
   keys = null;
   myId = null;
+  scopedCode = '';
   setOwner(false);
   names.clear();
   emojiByTag.clear();
@@ -266,38 +328,76 @@ function leaveRoom() {
   room.classList.add('hidden');
   $('lobby').classList.remove('hidden');
   history.replaceState(null, '', location.pathname);
-  showStep(local.get(KEY_NAME) ? 'choice' : 'name');
+  if (wasScoped) showStep('connecting');
+  else showStep(local.get(KEY_NAME) ? 'choice' : 'name');
 }
 
 $('leave').onclick = leaveRoom;
 
 $('room-chip').onclick = async () => {
-  const code = roomCode;
-  const text = PUBLIC_URL ? `${PUBLIC_URL}#${code}` : code;
+  const text = PUBLIC_URL ? `${PUBLIC_URL}#${roomCode}` : roomCode;
   try {
     await navigator.clipboard.writeText(text);
-    toast(PUBLIC_URL ? 'Ссылка на комнату скопирована' : 'Код комнаты скопирован');
-    const ico = $('room-chip').querySelector('.ico');
-    ico.outerHTML = icon('check', 15);
+    toast(t(PUBLIC_URL ? 'toast.copiedLink' : 'toast.copiedCode'));
+    $('room-chip').querySelector('.ico').outerHTML = icon('check', 15);
     setTimeout(() => ($('room-chip').querySelector('.ico').outerHTML = icon('copy', 15)), 1500);
   } catch {
-    prompt('Скопируйте:', text);
+    prompt(t('toast.copyPrompt'), text);
   }
 };
 
-net.addEventListener('status', ({ detail }) => {
-  const el = $('conn');
-  el.className = `conn ${detail}`;
-  el.querySelector('.conn-text').textContent = { online: 'В сети', connecting: 'Подключение…', offline: 'Нет связи' }[detail];
-  el.title = { online: 'Подключено', connecting: 'Подключение…', offline: 'Нет связи, переподключение…' }[detail];
-});
+// ---------- One-time invites (creator only) ----------
+
+const inviteDialog = $('invite-dialog');
+let inviteLink = '';
+
+function requestInvite() {
+  inviteLink = '';
+  $('invite-link').textContent = t('inviteDlg.creating');
+  $('invite-link').classList.add('pending');
+  for (const id of ['invite-copy', 'invite-share']) $(id).disabled = true;
+  if (!net.send('createInvite', {})) {
+    $('invite-link').textContent = t('toast.noConnection');
+  }
+}
+
+function showInvite({ token }) {
+  inviteLink = PUBLIC_URL ? `${PUBLIC_URL}#${roomCode}.${token}` : `${roomCode}.${token}`;
+  $('invite-link').textContent = inviteLink;
+  $('invite-link').classList.remove('pending');
+  $('invite-app-note').classList.toggle('hidden', !!PUBLIC_URL);
+  $('invite-share').classList.toggle('hidden', !navigator.share);
+  for (const id of ['invite-copy', 'invite-share']) $(id).disabled = false;
+}
+
+$('invite-btn').onclick = () => {
+  inviteDialog.showModal();
+  requestInvite();
+};
+$('invite-new').onclick = requestInvite;
+$('invite-close').onclick = () => inviteDialog.close();
+inviteDialog.addEventListener('click', (e) => e.target === inviteDialog && inviteDialog.close());
+$('invite-copy').onclick = async () => {
+  if (!inviteLink) return;
+  try {
+    await navigator.clipboard.writeText(inviteLink);
+    toast(t('inviteDlg.copied'));
+  } catch {
+    prompt(t('toast.copyPrompt'), inviteLink);
+  }
+};
+$('invite-share').onclick = async () => {
+  if (!inviteLink) return;
+  try {
+    await navigator.share(PUBLIC_URL ? { title: 'PushToWatch', text: t('inviteDlg.shareText'), url: inviteLink } : { text: inviteLink });
+  } catch {}
+};
 
 // ---------- E2E: decrypting what the server relays ----------
 
 const names = new Map(); // userId -> decrypted name
 const emojiByTag = new Map(); // reaction tag -> decrypted emoji
-const UNKNOWN = 'Неизвестный';
-const nameOf = (id) => names.get(id) || UNKNOWN;
+const nameOf = (id) => names.get(id) || t('chat.unknown');
 
 async function tryDecrypt(field, blob, fallback) {
   try {
@@ -308,7 +408,12 @@ async function tryDecrypt(field, blob, fallback) {
 }
 
 async function learnUsers(list) {
-  await Promise.all(list.map(async (u) => names.set(u.id, await tryDecrypt('name', u.name, UNKNOWN))));
+  await Promise.all(
+    list.map(async (u) => {
+      const name = await tryDecrypt('name', u.name, null);
+      if (name) names.set(u.id, name);
+    }),
+  );
   return list.map((u) => ({ id: u.id, name: nameOf(u.id), owner: u.owner }));
 }
 
@@ -331,7 +436,7 @@ async function viewMessage(m) {
     from: m.from,
     name: nameOf(m.from),
     ts: m.ts,
-    text: await tryDecrypt('chat', m.text, '🔒 Не удалось расшифровать сообщение'),
+    text: await tryDecrypt('chat', m.text, t('chat.decryptFailed')),
     reactions: await viewReactions(m.reactions),
   };
 }
@@ -346,7 +451,7 @@ async function viewPlayback(pb) {
     try {
       movie = await keys.decryptJson('source', pb.source);
     } catch {
-      movie = { error: 'Не удалось расшифровать ссылку на фильм' };
+      movie = { error: 'source.decryptFailed' };
     }
     sourceCache.set(cacheKey, movie);
   }
@@ -393,22 +498,29 @@ async function handle({ case: kind, value }) {
       chat.updateReactions(value.messageId, await viewReactions(value.reactions));
       break;
     case 'system': {
-      const who = value.userId === myId ? 'Вы' : nameOf(value.userId);
-      if (value.kind === SystemNotice_Kind.JOIN) chat.system(`${who} ${value.userId === myId ? 'зашли' : 'зашёл'} в комнату`);
-      if (value.kind === SystemNotice_Kind.LEAVE) chat.system(`${who} вышел`);
+      const me = value.userId === myId;
+      if (value.kind === SystemNotice_Kind.JOIN) {
+        if (me) chat.notice('sys.youJoined');
+        else chat.notice('sys.joined', { name: nameOf(value.userId) });
+      }
+      if (value.kind === SystemNotice_Kind.LEAVE) chat.notice('sys.left', { name: nameOf(value.userId) });
       break;
     }
     case 'playback': {
       const pb = await viewPlayback(value.playback);
       onPlayback(pb);
       if (value.action === Action.SOURCE) {
-        chat.system(`${value.by === myId ? 'Вы включили' : `${nameOf(value.by)} включил`} новый фильм`);
-        if (pb.error) toast(pb.error);
+        if (value.by === myId) chat.notice('sys.youStarted');
+        else chat.notice('sys.started', { name: nameOf(value.by) });
+        if (pb.error) toast(t(pb.error));
       }
       break;
     }
+    case 'invite':
+      if (inviteDialog.open) showInvite(value);
+      break;
     case 'error':
-      toast(value.msg);
+      toast(t(`err.${value.code}`));
       break;
   }
 }
@@ -439,18 +551,24 @@ function onPlayback(pb) {
   onPlaybackUi(pb);
 }
 
+function renderPlayButton() {
+  $('play').innerHTML = icon(player.pb.playing ? 'pause' : 'play', 22);
+  $('play').setAttribute('aria-label', t(player.pb.playing ? 'player.pause' : 'player.play'));
+}
+
 function onPlaybackUi(pb) {
   updateWakeLock();
   $('placeholder').classList.toggle('hidden', !!pb.src);
   room.classList.toggle('has-src', !!pb.src);
   $('now-playing').textContent = pb.src ? pb.title || '' : '';
   room.classList.toggle('playing', pb.playing);
-  $('play').innerHTML = icon(pb.playing ? 'pause' : 'play', 22);
-  $('play').setAttribute('aria-label', pb.playing ? 'Пауза' : 'Пуск');
+  renderPlayButton();
   wake();
 }
 
 // ---------- Users ----------
+
+let lastUsers = [];
 
 function avatarEl(user) {
   const el = document.createElement('div');
@@ -458,12 +576,13 @@ function avatarEl(user) {
   el.style.setProperty('--hue', avatarHue(user.id));
   el.textContent = initials(user.name);
   el.classList.toggle('is-owner', !!user.owner);
-  el.title = `${user.name}${user.id === myId ? ' (вы)' : ''}${user.owner ? ' · создатель комнаты' : ''}`;
+  el.title = [user.name, user.id === myId && t('room.you'), user.owner && `· ${t('room.owner')}`].filter(Boolean).join(' ');
   return el;
 }
 
 function renderUsers(list) {
-  $('user-count').textContent = `${list.length} в комнате`;
+  lastUsers = list;
+  $('user-count').textContent = t('chat.count', { n: list.length });
   const shown = list.slice(0, 5).map(avatarEl);
   if (list.length > 5) {
     const more = document.createElement('div');
@@ -495,7 +614,7 @@ $('chat-form').onsubmit = async (e) => {
   if (!net.send('chat', { text: await keys.encrypt('chat', text) })) {
     chatInput.value = text;
     syncSend();
-    toast('Нет соединения');
+    toast(t('toast.noConnection'));
   }
 };
 
@@ -541,9 +660,9 @@ dialog.addEventListener('close', async () => {
   const input = $('source').value.trim();
   if (dialog.returnValue !== 'ok' || !input || !keys) return;
   const movie = parseSourceInput(input);
-  if (movie.error) return toast(movie.error);
+  if (movie.error) return toast(t(movie.error));
   const playable = streamUrl(movie.url, apiKey);
-  if (playable.error) return toast(playable.error);
+  if (playable.error) return toast(t(playable.error));
   net.send('source', { source: await keys.encryptJson('source', movie) });
 });
 dialog.addEventListener('click', (e) => e.target === dialog && dialog.close('cancel'));
@@ -606,7 +725,7 @@ video.addEventListener('playing', () => $('buffering').classList.add('hidden'));
 video.addEventListener('canplay', () => $('buffering').classList.add('hidden'));
 video.addEventListener('error', () => {
   $('buffering').classList.add('hidden');
-  if (player.pb.src) toast('Не удалось загрузить видео. Проверьте доступ к файлу и формат (MP4, H.264).');
+  if (player.pb.src) toast(t('player.videoError'));
 });
 
 const volume = $('volume');
@@ -616,7 +735,7 @@ setProgress(volume, volume.value);
 function updateMute() {
   const muted = video.muted || video.volume === 0;
   $('mute').innerHTML = icon(muted ? 'mute' : 'volume', 20);
-  $('mute').setAttribute('aria-label', muted ? 'Включить звук' : 'Выключить звук');
+  $('mute').setAttribute('aria-label', t(muted ? 'player.unmute' : 'player.mute'));
 }
 volume.addEventListener('input', () => {
   video.volume = volume.value;
@@ -635,10 +754,14 @@ updateMute();
 
 const isFs = () => room.classList.contains('fs');
 
+function renderFsButton() {
+  $('fullscreen').innerHTML = icon(isFs() ? 'minimize' : 'maximize', 20);
+  $('fullscreen').setAttribute('aria-label', t(isFs() ? 'player.exitFullscreen' : 'player.fullscreen'));
+}
+
 function setFsUi(on) {
   room.classList.toggle('fs', on);
-  $('fullscreen').innerHTML = icon(on ? 'minimize' : 'maximize', 20);
-  $('fullscreen').setAttribute('aria-label', on ? 'Выйти из полноэкранного режима' : 'Полный экран');
+  renderFsButton();
   if (!on) {
     room.classList.remove('chat-hidden');
     clearUnread();
@@ -686,6 +809,7 @@ async function exitFullscreen() {
 
 const toggleFullscreen = () => (isFs() ? exitFullscreen() : enterFullscreen());
 $('fullscreen').onclick = toggleFullscreen;
+renderFsButton();
 
 document.addEventListener('fullscreenchange', () => {
   // Browser fullscreen exited via Esc / system gesture.
@@ -714,7 +838,14 @@ $('chat-toggle').onclick = () => {
 let idleTimer = null;
 
 function canIdle() {
-  return !(picker.isOpen || chat.barTarget || document.activeElement === chatInput || dialog.open || seeking);
+  return !(
+    picker.isOpen ||
+    chat.barTarget ||
+    document.activeElement === chatInput ||
+    dialog.open ||
+    inviteDialog.open ||
+    seeking
+  );
 }
 
 function goIdle() {
@@ -738,8 +869,8 @@ chatInput.addEventListener('blur', wake);
 // ---------- Keyboard ----------
 
 document.addEventListener('keydown', (e) => {
-  if (room.classList.contains('hidden') || dialog.open) return;
-  const typing = e.target.closest('input, textarea');
+  if (room.classList.contains('hidden') || dialog.open || inviteDialog.open) return;
+  const typing = e.target.closest('input, textarea, select');
 
   if (e.key === 'Escape') {
     if (picker.isOpen) return picker.close();
@@ -751,25 +882,47 @@ document.addEventListener('keydown', (e) => {
   if (typing) return;
   wake();
 
-  if (e.code === 'Space' || e.key === 'k' || e.key === 'л') {
+  // Layout-independent keys (e.code), so shortcuts work with any keyboard language.
+  if (e.code === 'Space' || e.code === 'KeyK') {
     e.preventDefault();
     togglePlay();
-  } else if (e.key === 'f' || e.key === 'а') {
+  } else if (e.code === 'KeyF') {
     toggleFullscreen();
-  } else if (e.key === 'm' || e.key === 'ь') {
+  } else if (e.code === 'KeyM') {
     $('mute').click();
-  } else if (e.key === 'Enter' || e.key === 'c' || e.key === 'с') {
+  } else if (e.key === 'Enter' || e.code === 'KeyC') {
     e.preventDefault();
     if (isFs()) room.classList.remove('chat-hidden');
     chatInput.focus();
-  } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && player.pb.src && isOwner) {
+  } else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && player.pb.src && isOwner) {
     e.preventDefault();
-    const pos = Math.max(0, player.expected() + (e.key === 'ArrowLeft' ? -10 : 10));
+    const pos = Math.max(0, player.expected() + (e.code === 'ArrowLeft' ? -10 : 10));
     net.send('control', { action: Action.SEEK, pos });
   }
+});
+
+// ---------- Language ----------
+
+bindLangSelect($('lang-lobby'));
+bindLangSelect($('lang-room'));
+onLangChange(() => {
+  // Static markup is re-translated by applyI18n(); refresh what code renders.
+  if (step === 'choice') renderGreeting();
+  if (step === 'connecting') $('connecting-sub').textContent = t(connStatus === 'offline' ? 'connecting.retry' : 'connecting.sub');
+  renderConn();
+  setOwner(isOwner);
+  renderUsers(lastUsers);
+  renderPlayButton();
+  renderFsButton();
+  updateMute();
+  chat.relabel();
+  if (inviteDialog.open && !inviteLink) $('invite-link').textContent = t('inviteDlg.creating');
 });
 
 // ---------- Start ----------
 
 showStep('connecting');
-net.start(local.get(KEY_TOKEN));
+renderConn();
+// Invite links: try a stored token first (full access or this room's guest session),
+// and redeem the one-time invite only if needed.
+net.start(local.get(KEY_TOKEN) || (pendingCode && readMap(KEY_GUEST_TOKENS)[pendingCode]) || '', openedInvite);

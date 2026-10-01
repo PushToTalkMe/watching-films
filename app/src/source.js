@@ -13,11 +13,11 @@ export function driveFileId(raw) {
 
 /**
  * Validates a user-entered link. Returns { url, title } to be encrypted and shared,
- * or { error }.
+ * or { error } with an i18n key.
  */
 export function parseSourceInput(input) {
   const raw = String(input || '').trim();
-  if (!raw) return { error: 'Пустая ссылка' };
+  if (!raw) return { error: 'source.empty' };
   const id = driveFileId(raw);
   if (id) return { url: raw, title: `Google Drive · ${id.slice(0, 8)}…` };
   try {
@@ -25,7 +25,7 @@ export function parseSourceInput(input) {
     if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error();
     return { url: url.href, title: decodeURIComponent(url.pathname.split('/').pop() || url.host) };
   } catch {
-    return { error: 'Не похоже на ссылку Google Drive или на прямую ссылку на видео' };
+    return { error: 'source.invalid' };
   }
 }
 
@@ -33,6 +33,6 @@ export function parseSourceInput(input) {
 export function streamUrl(url, apiKey) {
   const id = driveFileId(url);
   if (!id) return { src: url };
-  if (!apiKey) return { error: 'На сервере не задан GOOGLE_API_KEY — ссылки Google Drive недоступны' };
+  if (!apiKey) return { error: 'source.noApiKey' };
   return { src: `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${encodeURIComponent(apiKey)}` };
 }

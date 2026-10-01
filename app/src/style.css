@@ -239,7 +239,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 28px 28px 20px;
+  padding: 56px 28px 20px;
   background: rgb(17 17 20 / 0.75);
   backdrop-filter: blur(20px) saturate(1.4);
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
@@ -476,6 +476,57 @@ button {
   border-color: rgb(139 92 246 / 0.55);
   background: var(--surface-2);
   color: var(--text);
+}
+
+.link-btn.center {
+  align-self: center;
+  margin: 2px 0 0;
+}
+
+/* Language picker: native <select> (accessible, works on phones) styled as a chip */
+.lang-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.lang-picker:hover,
+.lang-picker:focus-within {
+  border-color: rgb(139 92 246 / 0.5);
+  color: var(--text);
+}
+
+.lang-picker select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  padding: 0;
+}
+
+.lang-picker select option {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.lobby-lang {
+  position: absolute;
+  top: 14px;
+  inset-inline-end: 14px;
 }
 
 .lobby-foot {
@@ -1566,7 +1617,42 @@ input[type='range']:focus {
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.dialog-sub {
+  margin: -6px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.dialog-note {
+  margin: -6px 0 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.invite-link {
+  padding: 14px 16px;
+  border: 1px dashed rgb(139 92 246 / 0.5);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font: 500 13px/1.5 ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.invite-link.pending {
+  color: var(--text-3);
+  font-family: var(--font);
+  user-select: none;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
 }
 
 /* ============ Fullscreen / theater: chat over the video (Rave-style) ============ */
@@ -1869,6 +1955,97 @@ input[type='range']:focus {
 
   input[type='range']::-moz-range-thumb {
     transform: scale(1);
+  }
+}
+
+/* ============ Right-to-left (Farsi) ============ */
+[dir='rtl'] .flip-rtl {
+  transform: scaleX(-1);
+}
+
+/* The playback timeline stays left-to-right, like in most players. */
+[dir='rtl'] .controls {
+  direction: ltr;
+}
+
+[dir='rtl'] .back-btn {
+  left: auto;
+  right: -6px;
+}
+
+[dir='rtl'] .back-btn .ico {
+  transform: scaleX(-1);
+}
+
+[dir='rtl'] .msg-time {
+  float: left;
+  margin-left: 0;
+  margin-right: 10px;
+}
+
+/* Bubble "tails" follow the mirrored layout */
+[dir='rtl'] .bubble {
+  border-radius: 18px 18px 6px 18px;
+}
+
+[dir='rtl'] .msg.grouped .bubble {
+  border-top-left-radius: 18px;
+  border-top-right-radius: 6px;
+}
+
+[dir='rtl'] .msg.mine .bubble {
+  border-radius: 18px 18px 18px 6px;
+}
+
+[dir='rtl'] .msg.mine.grouped .bubble {
+  border-top-right-radius: 18px;
+  border-top-left-radius: 6px;
+}
+
+[dir='rtl'] .room.fs .chat {
+  right: auto;
+  left: 0;
+  padding-right: 0;
+  padding-left: env(safe-area-inset-left);
+  background: linear-gradient(to right, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.25) 70%, transparent);
+}
+
+[dir='rtl'] .avatar.is-owner::after {
+  right: auto;
+  left: -6px;
+}
+
+[dir='rtl'] .hints {
+  padding: 12px 32px 12px 14px;
+}
+
+[dir='rtl'] .choice {
+  text-align: right;
+}
+
+[dir='rtl'] .resume span {
+  text-align: right;
+}
+
+:lang(fa) body,
+:lang(fa) input,
+:lang(fa) button,
+:lang(fa) select {
+  font-family: 'Vazirmatn', 'Segoe UI', Tahoma, 'Noto Sans Arabic', var(--font);
+}
+
+@media (max-width: 767px) {
+  .room-lang {
+    padding: 0 8px;
+  }
+
+  .room-lang .ico {
+    display: none;
+  }
+
+  #invite-btn {
+    width: 40px;
+    padding: 0;
   }
 }
 

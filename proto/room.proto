@@ -57,15 +57,21 @@ message ClientMessage {
     Control control = 5;
     React react = 6;
     Auth auth = 7;
+    CreateInvite create_invite = 8;
   }
 }
 
 // Access check, required before Join when the server has ACCESS_PASSWORD set.
 // Send the password once; afterwards the token returned in AuthResult.
+// A one-time invite (from the room creator) grants access to its room only.
 message Auth {
   string password = 1;
   string token = 2;
+  string invite = 3;
 }
+
+// Room creator asks for a one-time invite to the current room.
+message CreateInvite {}
 
 message Ping {
   double ct = 1; // ms since epoch
@@ -115,6 +121,7 @@ message ServerMessage {
     ErrorNotice error = 7;
     ReactionUpdate reaction = 8;
     AuthResult auth = 9;
+    InviteCreated invite = 10;
   }
 }
 
@@ -122,7 +129,13 @@ message AuthResult {
   bool ok = 1;
   string token = 2; // store and use instead of the password next time
   bool required = 3; // false when the server has no access password
-  string error = 4;
+  string error = 4; // error code, see ErrorNotice
+  string room = 5; // set when access is limited to one room (invite guests)
+}
+
+message InviteCreated {
+  string token = 1;
+  double expires_at = 2; // ms since epoch
 }
 
 message Pong {
@@ -165,6 +178,9 @@ message ReactionUpdate {
   repeated Reaction reactions = 2;
 }
 
+// `code` is a stable identifier the client translates:
+// bad_room, bad_name, auth_required, room_only, bad_source, owner_only_source,
+// owner_only_control, owner_only_invite, wrong_password, too_many_attempts, invite_invalid
 message ErrorNotice {
-  string msg = 1;
+  string code = 1;
 }

@@ -76,6 +76,8 @@ function client(name) {
 }
 
 // Run the server with the same ACCESS_PASSWORD to cover the access check.
+// Note: the last check brute-forces the password and blocks this IP for a minute,
+// so re-running within that minute needs a server restart.
 const PASSWORD = process.env.ACCESS_PASSWORD || '';
 let token = '';
 
@@ -83,10 +85,10 @@ if (PASSWORD) {
   const x = client('x');
   await x.ready;
   x.send('join', { room: ka.roomId, name: await ka.encrypt('name', 'X'), clientId: 'x-client-0001' });
-  assert((await x.next('error')).msg.length > 0, 'join rejected before access check');
+  assert((await x.next('error')).code === 'auth_required', 'join rejected before access check');
   x.send('auth', { password: 'wrong-password' });
   const bad = await x.next('auth');
-  assert(!bad.ok && bad.required && bad.error, 'wrong password rejected');
+  assert(!bad.ok && bad.required && bad.error === 'wrong_password', 'wrong password rejected');
   x.send('auth', { password: PASSWORD });
   const good = await x.next('auth');
   assert(good.ok && good.token && good.token !== PASSWORD, 'password accepted, token issued');
@@ -163,7 +165,7 @@ assert(rc.reactions[0].userIds.join() === 'bob-client-0002', 'reaction toggled o
 
 const movie = { url: 'https://drive.google.com/file/d/SECRETFILEID1234567890/view', title: 'Секретный фильм' };
 b.send('source', { source: await kb.encryptJson('source', { url: 'https://example.com/x.mp4', title: 'x' }) });
-assert(/создатель/.test((await b.next('error')).msg), 'guest cannot choose the movie');
+assert((await b.next('error')).code === 'owner_only_source', 'guest cannot choose the movie');
 
 // A forged commitment (own secret) lands in a separate, empty room — no takeover.
 const forger = client('forger');
@@ -191,12 +193,54 @@ await a.next('playback');
 assert(pb.playback.playing && pb.playback.pos === 10 && pb.by === 'alice-client-0001', 'play broadcast');
 
 b.send('control', { action: Action.PAUSE, pos: 1 });
-assert(/создатель/.test((await b.next('error')).msg), 'guest cannot pause/seek');
+assert((await b.next('error')).code === 'owner_only_control', 'guest cannot pause/seek');
 
 a.send('control', { action: Action.SEEK, pos: 42.5 });
 const sk = await b.next('playback');
 await a.next('playback');
 assert(sk.action === Action.SEEK && sk.playback.pos === 42.5 && sk.playback.playing, 'seek broadcast');
+
+// ---------- One-time invites ----------
+b.send('createInvite', {});
+assert((await b.next('error')).code === 'owner_only_invite', 'only the creator can make invites');
+
+a.send('createInvite', {});
+const inv = await a.next('invite');
+assert(/^[A-Za-z0-9_-]{22}$/.test(inv.token) && inv.expiresAt > Date.now(), 'creator gets an invite token');
+
+if (PASSWORD) {
+  // Guest with the invite: no password, access limited to this room.
+  const g = client('guest');
+  await g.ready;
+  g.send('auth', { invite: inv.token });
+  const ga = await g.next('auth');
+  assert(ga.ok && ga.room === ka.roomId && ga.token.startsWith('g.'), 'invite grants access to its room without password');
+  g.send('join', { room: other.roomId, name: await other.encrypt('name', 'G'), clientId: 'guest-0004' });
+  assert((await g.next('error')).code === 'room_only', 'invite guest cannot enter another room');
+  g.send('join', { room: ka.roomId, name: await ka.encrypt('name', 'Гость'), clientId: 'guest-0004' });
+  const gj = await g.next('joined');
+  assert(!gj.you.owner && gj.users.length === 3, 'invite guest joins the room as a viewer');
+  await a.next('users');
+  await a.next('system');
+  g.close();
+  await a.next('users');
+  await a.next('system');
+
+  // The same link a second time: burnt.
+  const h = client('reuse');
+  await h.ready;
+  h.send('auth', { invite: inv.token });
+  const ha = await h.next('auth');
+  assert(!ha.ok && ha.error === 'invite_invalid', 'invite works only once');
+
+  // Reconnect / reload with the guest session token keeps access to that room only.
+  h.send('auth', { token: ga.token });
+  const hb = await h.next('auth');
+  assert(hb.ok && hb.room === ka.roomId, 'guest session token survives reconnects');
+  h.send('auth', { token: `${ga.token.slice(0, -2)}xx` });
+  assert(!(await h.next('auth')).ok, 'tampered guest token rejected');
+  h.close();
+}
 
 b.send('chat', { text: new Uint8Array(0) });
 b.send('ping', { ct: 1 });
@@ -224,7 +268,7 @@ if (PASSWORD) {
   }
   z.send('auth', { password: PASSWORD });
   const blocked = await z.next('auth');
-  assert(!blocked.ok && /попыток/.test(blocked.error), 'brute force blocked after 5 failures');
+  assert(!blocked.ok && blocked.error === 'too_many_attempts', 'brute force blocked after 5 failures');
   z.close();
 }
 

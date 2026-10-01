@@ -1,5 +1,6 @@
 import { icon } from './icons.js';
 import { QUICK_REACTIONS, isEmojiOnly } from './emoji.js';
+import { getLocale, t } from './i18n.js';
 
 const GROUP_WINDOW_MS = 3 * 60 * 1000;
 const FRESH_MS = 8000; // how long a new message stays visible over the video in fullscreen
@@ -15,7 +16,7 @@ export function initials(name) {
   return [...String(name).trim()][0]?.toUpperCase() || '?';
 }
 
-const fmtTime = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const fmtTime = (ts) => new Date(ts).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export class Chat {
   /**
@@ -36,9 +37,7 @@ export class Chat {
     list.addEventListener('scroll', () => (this.stick = this.#nearBottom()), { passive: true });
     new ResizeObserver(() => this.stick && this.scrollToBottom()).observe(list);
 
-    bar.innerHTML =
-      QUICK_REACTIONS.map((e) => `<button type="button" class="rb-emoji" data-emoji="${e}" aria-label="Реакция ${e}">${e}</button>`).join('') +
-      `<button type="button" class="rb-more" aria-label="Другие реакции">${icon('smilePlus', 18)}</button>`;
+    this.relabel();
 
     bar.addEventListener('click', (e) => {
       const id = this.barTarget;
@@ -89,6 +88,23 @@ export class Chat {
       if (this.barTarget && !this.bar.contains(e.target) && !e.target.closest('.msg-react-btn, .rx-add')) this.closeBar();
     });
     list.addEventListener('scroll', () => this.closeBar(), { passive: true });
+  }
+
+  /** Re-renders language-dependent parts: reaction bar, notices, aria labels, times. */
+  relabel() {
+    for (const li of this.list.querySelectorAll('.sys[data-i18n-key]')) {
+      li.textContent = t(li.dataset.i18nKey, JSON.parse(li.dataset.i18nParams || '{}'));
+    }
+    for (const b of this.list.querySelectorAll('.msg-react-btn')) b.setAttribute('aria-label', t('chat.react'));
+    for (const b of this.list.querySelectorAll('.rx-add')) b.setAttribute('aria-label', t('chat.addReaction'));
+    for (const li of this.list.querySelectorAll('.msg[data-ts]')) {
+      const time = li.querySelector('.msg-time');
+      if (time) time.textContent = fmtTime(Number(li.dataset.ts));
+    }
+    this.bar.innerHTML =
+      QUICK_REACTIONS.map(
+        (e) => `<button type="button" class="rb-emoji" data-emoji="${e}" aria-label="${t('chat.reactWith', { emoji: e })}">${e}</button>`,
+      ).join('') + `<button type="button" class="rb-more" aria-label="${t('chat.moreReactions')}">${icon('smilePlus', 18)}</button>`;
   }
 
   #setupLongPress() {
@@ -210,7 +226,7 @@ export class Chat {
     const reactBtn = document.createElement('button');
     reactBtn.type = 'button';
     reactBtn.className = 'msg-react-btn';
-    reactBtn.setAttribute('aria-label', 'Поставить реакцию');
+    reactBtn.setAttribute('aria-label', t('chat.react'));
     reactBtn.innerHTML = icon('smilePlus', 16);
 
     li.append(avatar, bubble, reactBtn);
@@ -220,10 +236,13 @@ export class Chat {
     return li;
   }
 
-  system(text) {
+  /** System notice from an i18n key; re-translated by relabel() when the language changes. */
+  notice(key, params = {}) {
     const li = document.createElement('li');
     li.className = 'sys';
-    li.textContent = text;
+    li.dataset.i18nKey = key;
+    li.dataset.i18nParams = JSON.stringify(params);
+    li.textContent = t(key, params);
     this.#markFresh(li);
     this.#append(li);
   }
@@ -261,7 +280,7 @@ export class Chat {
       const add = document.createElement('button');
       add.type = 'button';
       add.className = 'rx rx-add';
-      add.setAttribute('aria-label', 'Добавить реакцию');
+      add.setAttribute('aria-label', t('chat.addReaction'));
       add.innerHTML = icon('smilePlus', 14);
       box.append(add);
     }

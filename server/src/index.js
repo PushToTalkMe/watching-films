@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { Action, SystemNotice_Kind, decodeClient, encodeServer } from 'shared';
 
@@ -43,9 +43,62 @@ function authFailed(ip) {
   else f.count++;
 }
 
+// ---------- One-time invites ----------
+// The room creator asks for an invite; the link carries the token next to the room code.
+// Redeeming it grants access to that room only (no password) and burns the token.
+// The guest then gets a room-scoped session token so reconnects/reloads keep working.
+const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
+const GUEST_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_INVITES_PER_ROOM = 50;
+const invites = new Map(); // token -> { roomId, expiresAt }
+// Derived from the password so guest sessions survive restarts and die with a password change.
+const SESSION_SECRET = ACCESS_PASSWORD
+  ? createHmac('sha256', ACCESS_PASSWORD).update('pushtowatch-guest-session-v1').digest()
+  : randomBytes(32);
+
+function createInvite(roomId) {
+  const forRoom = [...invites.values()].filter((i) => i.roomId === roomId);
+  if (forRoom.length >= MAX_INVITES_PER_ROOM) {
+    const oldest = [...invites].find(([, i]) => i.roomId === roomId);
+    invites.delete(oldest[0]);
+  }
+  const token = randomBytes(16).toString('base64url');
+  const expiresAt = Date.now() + INVITE_TTL_MS;
+  invites.set(token, { roomId, expiresAt });
+  return { token, expiresAt };
+}
+
+/** Burns the invite and returns its room id, or null. */
+function redeemInvite(token) {
+  const inv = invites.get(token);
+  if (!inv) return null;
+  invites.delete(token);
+  return Date.now() <= inv.expiresAt ? inv.roomId : null;
+}
+
+const sign = (payload) => createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+
+function guestSessionToken(roomId) {
+  const payload = Buffer.from(JSON.stringify({ r: roomId, e: Date.now() + GUEST_SESSION_TTL_MS })).toString('base64url');
+  return `g.${payload}.${sign(payload)}`;
+}
+
+/** Returns the room id a guest session token is valid for, or null. */
+function verifyGuestSession(token) {
+  const [prefix, payload, mac] = String(token).split('.');
+  if (prefix !== 'g' || !payload || !mac || !safeEqual(mac, sign(payload))) return null;
+  try {
+    const { r, e } = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    return typeof r === 'string' && Date.now() <= e ? r : null;
+  } catch {
+    return null;
+  }
+}
+
 setInterval(() => {
   const now = Date.now();
   for (const [ip, f] of authFailures) if (now > f.resetAt) authFailures.delete(ip);
+  for (const [t, i] of invites) if (now > i.expiresAt) invites.delete(t);
 }, AUTH_WINDOW_MS);
 
 // Content is end-to-end encrypted by clients: the server only sees opaque blobs and
@@ -145,30 +198,41 @@ function handleMessage(ws, msg) {
   }
 
   if (msg.case === 'auth') {
-    if (!ACCESS_PASSWORD) {
+    const { password, token, invite } = msg.value;
+    const grant = (scope, issued) => {
       data.authed = true;
-      return send(ws, 'auth', { ok: true, required: false });
+      data.scope = scope; // '' = full access, otherwise the only room allowed
+      send(ws, 'auth', { ok: true, required: !!ACCESS_PASSWORD, token: issued, room: scope });
+    };
+    const deny = (error = '') => send(ws, 'auth', { ok: false, required: true, error });
+
+    if (!ACCESS_PASSWORD) return grant('', '');
+    if (token && safeEqual(token, ACCESS_TOKEN)) return grant('', ACCESS_TOKEN);
+    const guestRoom = token ? verifyGuestSession(token) : null;
+    if (guestRoom) return grant(guestRoom, token);
+
+    if (invite || password) {
+      if (authBlocked(data.ip)) return deny('too_many_attempts');
+      if (invite) {
+        const roomId = redeemInvite(invite);
+        if (roomId) return grant(roomId, guestSessionToken(roomId));
+        authFailed(data.ip);
+        return deny('invite_invalid');
+      }
+      if (safeEqual(password, ACCESS_PASSWORD)) return grant('', ACCESS_TOKEN);
+      authFailed(data.ip);
+      return deny('wrong_password');
     }
-    if (authBlocked(data.ip)) {
-      return send(ws, 'auth', { ok: false, required: true, error: 'Слишком много попыток. Подождите минуту' });
-    }
-    const { password, token } = msg.value;
-    if (!password && !token) return send(ws, 'auth', { ok: false, required: true });
-    const ok = token ? safeEqual(token, ACCESS_TOKEN) : safeEqual(password, ACCESS_PASSWORD);
-    if (ok) {
-      data.authed = true;
-      return send(ws, 'auth', { ok: true, required: true, token: ACCESS_TOKEN });
-    }
-    authFailed(data.ip);
-    return send(ws, 'auth', { ok: false, required: true, error: password ? 'Неверный пароль' : '' });
+    return deny();
   }
 
   if (msg.case === 'join') {
     if (data.room) return;
-    if (!data.authed) return send(ws, 'error', { msg: 'Нужен пароль доступа' });
+    if (!data.authed) return send(ws, 'error', { code: 'auth_required' });
     const { room: roomId, name, clientId, ownerProof } = msg.value;
-    if (!ROOM_ID_RE.test(roomId)) return send(ws, 'error', { msg: 'Некорректный код комнаты' });
-    if (!isBlob(name, MAX_NAME_BYTES)) return send(ws, 'error', { msg: 'Некорректное имя' });
+    if (!ROOM_ID_RE.test(roomId)) return send(ws, 'error', { code: 'bad_room' });
+    if (data.scope && data.scope !== roomId) return send(ws, 'error', { code: 'room_only' });
+    if (!isBlob(name, MAX_NAME_BYTES)) return send(ws, 'error', { code: 'bad_name' });
 
     const room = getRoom(roomId);
     const idTaken = [...room.members].some((m) => m.id === clientId);
@@ -228,17 +292,23 @@ function handleMessage(ws, msg) {
       return;
     }
 
+    case 'createInvite': {
+      if (!data.owner) return send(ws, 'error', { code: 'owner_only_invite' });
+      send(ws, 'invite', createInvite(room.id));
+      return;
+    }
+
     case 'source': {
-      if (!data.owner) return send(ws, 'error', { msg: 'Выбирать фильм может только создатель комнаты' });
+      if (!data.owner) return send(ws, 'error', { code: 'owner_only_source' });
       const { source } = msg.value;
-      if (!isBlob(source, MAX_SOURCE_BYTES)) return send(ws, 'error', { msg: 'Некорректный источник' });
+      if (!isBlob(source, MAX_SOURCE_BYTES)) return send(ws, 'error', { code: 'bad_source' });
       room.playback = { source, playing: false, pos: 0, at: Date.now() };
       publish(room, 'playback', { playback: room.playback, by: data.id, action: Action.SOURCE });
       return;
     }
 
     case 'control': {
-      if (!data.owner) return send(ws, 'error', { msg: 'Управлять просмотром может только создатель комнаты' });
+      if (!data.owner) return send(ws, 'error', { code: 'owner_only_control' });
       const { action, pos } = msg.value;
       if (action !== Action.PLAY && action !== Action.PAUSE && action !== Action.SEEK) return;
       const pb = room.playback;
@@ -264,7 +334,7 @@ app.ws('/ws', {
     const forwarded = TRUST_PROXY ? req.getHeader('x-forwarded-for').split(',')[0].trim() : '';
     const ip = forwarded || Buffer.from(res.getRemoteAddressAsText()).toString();
     res.upgrade(
-      { ip, authed: !ACCESS_PASSWORD },
+      { ip, authed: !ACCESS_PASSWORD, scope: '' },
       req.getHeader('sec-websocket-key'),
       req.getHeader('sec-websocket-protocol'),
       req.getHeader('sec-websocket-extensions'),

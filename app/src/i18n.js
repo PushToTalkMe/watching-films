@@ -1,0 +1,501 @@
+// UI localization: English (default), Русский, فارسی (right-to-left).
+// Static markup uses data-i18n / data-i18n-placeholder / data-i18n-aria / data-i18n-title;
+// code uses t('key', { param }).
+
+export const LANGUAGES = {
+  en: { label: 'English', dir: 'ltr', locale: 'en-US' },
+  ru: { label: 'Русский', dir: 'ltr', locale: 'ru-RU' },
+  fa: { label: 'فارسی', dir: 'rtl', locale: 'fa-IR' },
+};
+const DEFAULT_LANG = 'en';
+const STORAGE_KEY = 'lang';
+
+const dict = {
+  en: {
+    'lang.label': 'Language',
+    'common.back': 'Back',
+    'common.continue': 'Continue',
+    'common.close': 'Close',
+    'common.cancel': 'Cancel',
+
+    'connecting.title': 'Connecting to the server…',
+    'connecting.sub': 'One moment',
+    'connecting.retry': 'Server unavailable, retrying…',
+
+    'password.title': 'Invite-only access',
+    'password.sub': 'Enter the PushToWatch access password',
+    'password.placeholder': 'Password',
+    'password.haveInvite': 'I have an invite',
+
+    'invite.title': 'Join by invite',
+    'invite.sub': 'Paste the invite link or code you received',
+    'invite.placeholder': 'Invite link or code',
+
+    'name.title': 'What’s your name?',
+    'name.sub': 'Room members will see it',
+    'name.placeholder': 'e.g. Alex',
+
+    'choice.greeting': 'Hi, {name}!',
+    'choice.changeName': 'Change name',
+    'choice.create': 'Create room',
+    'choice.createSub': 'A new private room',
+    'choice.join': 'Join',
+    'choice.joinSub': 'With a code or link',
+    'choice.resume': 'Back to the last room',
+
+    'join.title': 'Join a room',
+    'join.sub': 'Paste the room code or link',
+    'join.placeholder': 'Room code',
+    'join.submit': 'Join',
+
+    'lobby.e2e': 'Messages are end-to-end encrypted',
+
+    'room.label': 'Room',
+    'room.copyCode': 'Copy room code',
+    'room.invite': 'Invite',
+    'room.chooseMovie': 'Choose movie',
+    'room.leave': 'Leave room',
+    'room.members': 'Members',
+    'room.owner': 'room creator',
+    'room.you': '(you)',
+
+    'conn.online': 'Online',
+    'conn.connecting': 'Connecting…',
+    'conn.offline': 'Offline',
+    'conn.offlineTitle': 'No connection, reconnecting…',
+
+    'player.ownerTitle': 'No movie yet',
+    'player.ownerSub': 'Paste a Google Drive file link',
+    'player.guestTitle': 'Waiting for the movie',
+    'player.guestSub': 'The room creator will start it soon',
+    'player.unlock': 'Tap to join the playback',
+    'player.loading': 'Loading',
+    'player.seek': 'Seek',
+    'player.play': 'Play',
+    'player.pause': 'Pause',
+    'player.mute': 'Mute',
+    'player.unmute': 'Unmute',
+    'player.volume': 'Volume',
+    'player.chatToggle': 'Show or hide chat',
+    'player.fullscreen': 'Fullscreen',
+    'player.exitFullscreen': 'Exit fullscreen',
+    'player.videoError': 'Couldn’t load the video. Check the file access and format (MP4, H.264).',
+
+    'chat.title': 'Chat',
+    'chat.count': '{n} in the room',
+    'chat.placeholder': 'Write a message…',
+    'chat.emoji': 'Emoji',
+    'chat.send': 'Send',
+    'chat.decryptFailed': '🔒 Couldn’t decrypt this message',
+    'chat.unknown': 'Unknown',
+    'chat.reactions': 'Reactions',
+    'chat.reactWith': 'React {emoji}',
+    'chat.moreReactions': 'More reactions',
+    'chat.addReaction': 'Add reaction',
+    'chat.react': 'React',
+
+    'sys.joined': '{name} joined',
+    'sys.youJoined': 'You joined',
+    'sys.left': '{name} left',
+    'sys.started': '{name} started a new movie',
+    'sys.youStarted': 'You started a new movie',
+
+    'source.title': 'Choose a movie',
+    'source.label': 'Google Drive file link',
+    'source.hint1': 'File access: “Anyone with the link”',
+    'source.hint2': 'Format: MP4 (H.264 + AAC)',
+    'source.hint3': 'A direct .mp4 link works too',
+    'source.submit': 'Play for everyone',
+    'source.empty': 'The link is empty',
+    'source.invalid': 'This doesn’t look like a Google Drive link or a direct video link',
+    'source.noApiKey': 'GOOGLE_API_KEY isn’t set on the server — Google Drive links are unavailable',
+    'source.decryptFailed': 'Couldn’t decrypt the movie link',
+
+    'inviteDlg.title': 'Invite to the room',
+    'inviteDlg.sub': 'Send this link to one person. It works once and expires in 24 hours.',
+    'inviteDlg.appNote': 'Ask them to paste it in the app under “I have an invite”.',
+    'inviteDlg.creating': 'Creating a link…',
+    'inviteDlg.copy': 'Copy link',
+    'inviteDlg.share': 'Share',
+    'inviteDlg.new': 'New link',
+    'inviteDlg.copied': 'Invite link copied',
+    'inviteDlg.shareText': 'Join me on PushToWatch',
+
+    'toast.copiedCode': 'Room code copied',
+    'toast.copiedLink': 'Room link copied',
+    'toast.copyPrompt': 'Copy:',
+    'toast.noConnection': 'No connection',
+
+    'err.enterPassword': 'Enter the password',
+    'err.noServer': 'No connection to the server',
+    'err.enterName': 'Enter your name',
+    'err.badCode': 'A room code is 38 characters — please check it',
+    'err.badInvite': 'This doesn’t look like an invite',
+    'err.cryptoUnavailable': 'Encryption is unavailable: open PushToWatch over HTTPS or in the app',
+    'err.bad_room': 'Invalid room code',
+    'err.bad_name': 'Invalid name',
+    'err.auth_required': 'Access password required',
+    'err.room_only': 'Your invite is valid for one room only',
+    'err.bad_source': 'Invalid movie',
+    'err.owner_only_source': 'Only the room creator can choose the movie',
+    'err.owner_only_control': 'Only the room creator controls playback',
+    'err.owner_only_invite': 'Only the room creator can invite',
+    'err.wrong_password': 'Wrong password',
+    'err.too_many_attempts': 'Too many attempts. Please wait a minute',
+    'err.invite_invalid': 'This invite was already used or has expired',
+
+    'emoji.recent': 'Recent',
+    'emoji.smileys': 'Smileys',
+    'emoji.gestures': 'Gestures',
+    'emoji.hearts': 'Hearts',
+    'emoji.movie': 'Movies & food',
+    'emoji.misc': 'Other',
+    'emoji.flags': 'Flags',
+  },
+
+  ru: {
+    'lang.label': 'Язык',
+    'common.back': 'Назад',
+    'common.continue': 'Продолжить',
+    'common.close': 'Закрыть',
+    'common.cancel': 'Отмена',
+
+    'connecting.title': 'Подключение к серверу…',
+    'connecting.sub': 'Секунду',
+    'connecting.retry': 'Сервер недоступен, пробуем снова…',
+
+    'password.title': 'Вход по приглашению',
+    'password.sub': 'Введите пароль доступа к PushToWatch',
+    'password.placeholder': 'Пароль',
+    'password.haveInvite': 'У меня есть приглашение',
+
+    'invite.title': 'Вход по приглашению',
+    'invite.sub': 'Вставьте ссылку или код приглашения, которые вам прислали',
+    'invite.placeholder': 'Ссылка или код приглашения',
+
+    'name.title': 'Как вас зовут?',
+    'name.sub': 'Имя увидят участники комнаты',
+    'name.placeholder': 'Например, Алекс',
+
+    'choice.greeting': 'Привет, {name}!',
+    'choice.changeName': 'Сменить имя',
+    'choice.create': 'Создать комнату',
+    'choice.createSub': 'Новая приватная комната',
+    'choice.join': 'Подключиться',
+    'choice.joinSub': 'По коду или ссылке',
+    'choice.resume': 'Вернуться в последнюю комнату',
+
+    'join.title': 'Подключиться к комнате',
+    'join.sub': 'Вставьте код комнаты или ссылку',
+    'join.placeholder': 'Код комнаты',
+    'join.submit': 'Войти',
+
+    'lobby.e2e': 'Сообщения защищены сквозным шифрованием',
+
+    'room.label': 'Комната',
+    'room.copyCode': 'Скопировать код комнаты',
+    'room.invite': 'Пригласить',
+    'room.chooseMovie': 'Выбрать фильм',
+    'room.leave': 'Выйти из комнаты',
+    'room.members': 'Участники',
+    'room.owner': 'создатель комнаты',
+    'room.you': '(вы)',
+
+    'conn.online': 'В сети',
+    'conn.connecting': 'Подключение…',
+    'conn.offline': 'Нет связи',
+    'conn.offlineTitle': 'Нет связи, переподключение…',
+
+    'player.ownerTitle': 'Фильм ещё не выбран',
+    'player.ownerSub': 'Вставьте ссылку на файл Google Drive',
+    'player.guestTitle': 'Ждём фильм',
+    'player.guestSub': 'Создатель комнаты скоро включит фильм',
+    'player.unlock': 'Нажмите, чтобы присоединиться к просмотру',
+    'player.loading': 'Загрузка',
+    'player.seek': 'Перемотка',
+    'player.play': 'Пуск',
+    'player.pause': 'Пауза',
+    'player.mute': 'Выключить звук',
+    'player.unmute': 'Включить звук',
+    'player.volume': 'Громкость',
+    'player.chatToggle': 'Показать или скрыть чат',
+    'player.fullscreen': 'Полный экран',
+    'player.exitFullscreen': 'Выйти из полноэкранного режима',
+    'player.videoError': 'Не удалось загрузить видео. Проверьте доступ к файлу и формат (MP4, H.264).',
+
+    'chat.title': 'Чат',
+    'chat.count': '{n} в комнате',
+    'chat.placeholder': 'Написать сообщение…',
+    'chat.emoji': 'Эмодзи',
+    'chat.send': 'Отправить',
+    'chat.decryptFailed': '🔒 Не удалось расшифровать сообщение',
+    'chat.unknown': 'Неизвестный',
+    'chat.reactions': 'Реакции',
+    'chat.reactWith': 'Реакция {emoji}',
+    'chat.moreReactions': 'Другие реакции',
+    'chat.addReaction': 'Добавить реакцию',
+    'chat.react': 'Поставить реакцию',
+
+    'sys.joined': '{name} зашёл в комнату',
+    'sys.youJoined': 'Вы зашли в комнату',
+    'sys.left': '{name} вышел',
+    'sys.started': '{name} включил новый фильм',
+    'sys.youStarted': 'Вы включили новый фильм',
+
+    'source.title': 'Выбрать фильм',
+    'source.label': 'Ссылка на файл Google Drive',
+    'source.hint1': 'Доступ к файлу: «Все, у кого есть ссылка»',
+    'source.hint2': 'Формат: MP4 (H.264 + AAC)',
+    'source.hint3': 'Можно вставить и прямую ссылку на .mp4',
+    'source.submit': 'Включить для всех',
+    'source.empty': 'Пустая ссылка',
+    'source.invalid': 'Не похоже на ссылку Google Drive или на прямую ссылку на видео',
+    'source.noApiKey': 'На сервере не задан GOOGLE_API_KEY — ссылки Google Drive недоступны',
+    'source.decryptFailed': 'Не удалось расшифровать ссылку на фильм',
+
+    'inviteDlg.title': 'Пригласить в комнату',
+    'inviteDlg.sub': 'Отправьте эту ссылку одному человеку. Она сработает один раз и истечёт через 24 часа.',
+    'inviteDlg.appNote': 'Пусть вставит её в приложении: «У меня есть приглашение».',
+    'inviteDlg.creating': 'Создаём ссылку…',
+    'inviteDlg.copy': 'Скопировать ссылку',
+    'inviteDlg.share': 'Поделиться',
+    'inviteDlg.new': 'Новая ссылка',
+    'inviteDlg.copied': 'Ссылка-приглашение скопирована',
+    'inviteDlg.shareText': 'Присоединяйся к просмотру в PushToWatch',
+
+    'toast.copiedCode': 'Код комнаты скопирован',
+    'toast.copiedLink': 'Ссылка на комнату скопирована',
+    'toast.copyPrompt': 'Скопируйте:',
+    'toast.noConnection': 'Нет соединения',
+
+    'err.enterPassword': 'Введите пароль',
+    'err.noServer': 'Нет соединения с сервером',
+    'err.enterName': 'Введите имя',
+    'err.badCode': 'Код комнаты — 38 символов, проверьте ещё раз',
+    'err.badInvite': 'Не похоже на приглашение',
+    'err.cryptoUnavailable': 'Шифрование недоступно: откройте PushToWatch по HTTPS или в приложении',
+    'err.bad_room': 'Некорректный код комнаты',
+    'err.bad_name': 'Некорректное имя',
+    'err.auth_required': 'Нужен пароль доступа',
+    'err.room_only': 'Ваше приглашение действует только для одной комнаты',
+    'err.bad_source': 'Некорректный фильм',
+    'err.owner_only_source': 'Выбирать фильм может только создатель комнаты',
+    'err.owner_only_control': 'Управлять просмотром может только создатель комнаты',
+    'err.owner_only_invite': 'Приглашать может только создатель комнаты',
+    'err.wrong_password': 'Неверный пароль',
+    'err.too_many_attempts': 'Слишком много попыток. Подождите минуту',
+    'err.invite_invalid': 'Это приглашение уже использовано или истекло',
+
+    'emoji.recent': 'Недавние',
+    'emoji.smileys': 'Смайлы',
+    'emoji.gestures': 'Жесты',
+    'emoji.hearts': 'Сердца',
+    'emoji.movie': 'Кино и еда',
+    'emoji.misc': 'Разное',
+    'emoji.flags': 'Флаги',
+  },
+
+  fa: {
+    'lang.label': 'زبان',
+    'common.back': 'بازگشت',
+    'common.continue': 'ادامه',
+    'common.close': 'بستن',
+    'common.cancel': 'انصراف',
+
+    'connecting.title': 'در حال اتصال به سرور…',
+    'connecting.sub': 'لحظه‌ای صبر کنید',
+    'connecting.retry': 'سرور در دسترس نیست، دوباره تلاش می‌کنیم…',
+
+    'password.title': 'ورود فقط با دعوت',
+    'password.sub': 'رمز دسترسی PushToWatch را وارد کنید',
+    'password.placeholder': 'رمز عبور',
+    'password.haveInvite': 'دعوت‌نامه دارم',
+
+    'invite.title': 'ورود با دعوت‌نامه',
+    'invite.sub': 'لینک یا کد دعوتی را که دریافت کرده‌اید وارد کنید',
+    'invite.placeholder': 'لینک یا کد دعوت',
+
+    'name.title': 'اسم شما چیست؟',
+    'name.sub': 'اعضای اتاق این نام را می‌بینند',
+    'name.placeholder': 'مثلاً علی',
+
+    'choice.greeting': 'سلام، {name}!',
+    'choice.changeName': 'تغییر نام',
+    'choice.create': 'ساخت اتاق',
+    'choice.createSub': 'یک اتاق خصوصی جدید',
+    'choice.join': 'پیوستن',
+    'choice.joinSub': 'با کد یا لینک',
+    'choice.resume': 'بازگشت به آخرین اتاق',
+
+    'join.title': 'پیوستن به اتاق',
+    'join.sub': 'کد اتاق یا لینک را وارد کنید',
+    'join.placeholder': 'کد اتاق',
+    'join.submit': 'ورود',
+
+    'lobby.e2e': 'پیام‌ها با رمزنگاری سرتاسری محافظت می‌شوند',
+
+    'room.label': 'اتاق',
+    'room.copyCode': 'کپی کد اتاق',
+    'room.invite': 'دعوت',
+    'room.chooseMovie': 'انتخاب فیلم',
+    'room.leave': 'خروج از اتاق',
+    'room.members': 'اعضا',
+    'room.owner': 'سازندهٔ اتاق',
+    'room.you': '(شما)',
+
+    'conn.online': 'آنلاین',
+    'conn.connecting': 'در حال اتصال…',
+    'conn.offline': 'آفلاین',
+    'conn.offlineTitle': 'اتصال قطع است، در حال اتصال دوباره…',
+
+    'player.ownerTitle': 'هنوز فیلمی انتخاب نشده',
+    'player.ownerSub': 'لینک فایل گوگل درایو را وارد کنید',
+    'player.guestTitle': 'منتظر فیلم',
+    'player.guestSub': 'سازندهٔ اتاق به‌زودی فیلم را پخش می‌کند',
+    'player.unlock': 'برای همراهی با پخش ضربه بزنید',
+    'player.loading': 'در حال بارگذاری',
+    'player.seek': 'جابه‌جایی',
+    'player.play': 'پخش',
+    'player.pause': 'توقف',
+    'player.mute': 'بی‌صدا کردن',
+    'player.unmute': 'فعال کردن صدا',
+    'player.volume': 'میزان صدا',
+    'player.chatToggle': 'نمایش یا پنهان کردن گفتگو',
+    'player.fullscreen': 'تمام‌صفحه',
+    'player.exitFullscreen': 'خروج از تمام‌صفحه',
+    'player.videoError': 'بارگذاری ویدیو ممکن نشد. دسترسی فایل و فرمت (MP4، H.264) را بررسی کنید.',
+
+    'chat.title': 'گفتگو',
+    'chat.count': '{n} نفر در اتاق',
+    'chat.placeholder': 'پیامی بنویسید…',
+    'chat.emoji': 'ایموجی',
+    'chat.send': 'ارسال',
+    'chat.decryptFailed': '🔒 رمزگشایی این پیام ممکن نشد',
+    'chat.unknown': 'ناشناس',
+    'chat.reactions': 'واکنش‌ها',
+    'chat.reactWith': 'واکنش {emoji}',
+    'chat.moreReactions': 'واکنش‌های بیشتر',
+    'chat.addReaction': 'افزودن واکنش',
+    'chat.react': 'واکنش نشان دادن',
+
+    'sys.joined': '{name} وارد اتاق شد',
+    'sys.youJoined': 'شما وارد اتاق شدید',
+    'sys.left': '{name} از اتاق خارج شد',
+    'sys.started': '{name} فیلم جدیدی پخش کرد',
+    'sys.youStarted': 'شما فیلم جدیدی پخش کردید',
+
+    'source.title': 'انتخاب فیلم',
+    'source.label': 'لینک فایل گوگل درایو',
+    'source.hint1': 'دسترسی فایل: «هر کسی که لینک را دارد»',
+    'source.hint2': 'فرمت: MP4 (H.264 + AAC)',
+    'source.hint3': 'لینک مستقیم فایل ‎.mp4 هم قابل استفاده است',
+    'source.submit': 'پخش برای همه',
+    'source.empty': 'لینک خالی است',
+    'source.invalid': 'این شبیه لینک گوگل درایو یا لینک مستقیم ویدیو نیست',
+    'source.noApiKey': 'GOOGLE_API_KEY روی سرور تنظیم نشده است؛ لینک‌های گوگل درایو در دسترس نیستند',
+    'source.decryptFailed': 'رمزگشایی لینک فیلم ممکن نشد',
+
+    'inviteDlg.title': 'دعوت به اتاق',
+    'inviteDlg.sub': 'این لینک را برای یک نفر بفرستید. فقط یک بار کار می‌کند و پس از ۲۴ ساعت منقضی می‌شود.',
+    'inviteDlg.appNote': 'از او بخواهید آن را در برنامه، در بخش «دعوت‌نامه دارم» وارد کند.',
+    'inviteDlg.creating': 'در حال ساخت لینک…',
+    'inviteDlg.copy': 'کپی لینک',
+    'inviteDlg.share': 'اشتراک‌گذاری',
+    'inviteDlg.new': 'لینک جدید',
+    'inviteDlg.copied': 'لینک دعوت کپی شد',
+    'inviteDlg.shareText': 'در PushToWatch به تماشای فیلم بپیوند',
+
+    'toast.copiedCode': 'کد اتاق کپی شد',
+    'toast.copiedLink': 'لینک اتاق کپی شد',
+    'toast.copyPrompt': 'کپی کنید:',
+    'toast.noConnection': 'اتصال برقرار نیست',
+
+    'err.enterPassword': 'رمز عبور را وارد کنید',
+    'err.noServer': 'اتصال به سرور برقرار نیست',
+    'err.enterName': 'نام خود را وارد کنید',
+    'err.badCode': 'کد اتاق ۳۸ نویسه است؛ لطفاً دوباره بررسی کنید',
+    'err.badInvite': 'این شبیه دعوت‌نامه نیست',
+    'err.cryptoUnavailable': 'رمزنگاری در دسترس نیست: PushToWatch را با HTTPS یا در برنامه باز کنید',
+    'err.bad_room': 'کد اتاق نامعتبر است',
+    'err.bad_name': 'نام نامعتبر است',
+    'err.auth_required': 'رمز دسترسی لازم است',
+    'err.room_only': 'دعوت‌نامهٔ شما فقط برای یک اتاق معتبر است',
+    'err.bad_source': 'فیلم نامعتبر است',
+    'err.owner_only_source': 'فقط سازندهٔ اتاق می‌تواند فیلم را انتخاب کند',
+    'err.owner_only_control': 'فقط سازندهٔ اتاق پخش را کنترل می‌کند',
+    'err.owner_only_invite': 'فقط سازندهٔ اتاق می‌تواند دعوت کند',
+    'err.wrong_password': 'رمز عبور اشتباه است',
+    'err.too_many_attempts': 'تلاش‌های زیادی انجام شد. لطفاً یک دقیقه صبر کنید',
+    'err.invite_invalid': 'این دعوت‌نامه قبلاً استفاده شده یا منقضی شده است',
+
+    'emoji.recent': 'اخیر',
+    'emoji.smileys': 'شکلک‌ها',
+    'emoji.gestures': 'حرکات دست',
+    'emoji.hearts': 'قلب‌ها',
+    'emoji.movie': 'فیلم و خوراکی',
+    'emoji.misc': 'متفرقه',
+    'emoji.flags': 'پرچم‌ها',
+  },
+};
+
+function readStored() {
+  try {
+    const v = localStorage.getItem(STORAGE_KEY);
+    return v in LANGUAGES ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+let lang = readStored() || DEFAULT_LANG;
+const listeners = new Set();
+
+export const getLang = () => lang;
+export const getLocale = () => LANGUAGES[lang].locale;
+
+/** t('chat.count', { n: 3 }) → "3 in the room" */
+export function t(key, params) {
+  let s = dict[lang][key] ?? dict.en[key] ?? key;
+  if (params) for (const [k, v] of Object.entries(params)) s = s.replaceAll(`{${k}}`, v);
+  return s;
+}
+
+/** Translates static markup marked with data-i18n* attributes. */
+export function applyI18n(root = document) {
+  const html = document.documentElement;
+  html.lang = lang;
+  html.dir = LANGUAGES[lang].dir;
+  for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of root.querySelectorAll('[data-i18n-placeholder]')) el.placeholder = t(el.dataset.i18nPlaceholder);
+  for (const el of root.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
+  for (const el of root.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
+}
+
+export function setLang(next) {
+  if (!(next in LANGUAGES) || next === lang) return;
+  lang = next;
+  try {
+    localStorage.setItem(STORAGE_KEY, next);
+  } catch {}
+  applyI18n();
+  for (const fn of listeners) fn(lang);
+}
+
+export function onLangChange(fn) {
+  listeners.add(fn);
+}
+
+/** Fills a <select> with the languages and keeps it in sync. */
+export function bindLangSelect(select) {
+  select.replaceChildren(
+    ...Object.entries(LANGUAGES).map(([code, { label }]) => {
+      const o = document.createElement('option');
+      o.value = code;
+      o.textContent = label;
+      return o;
+    }),
+  );
+  select.value = lang;
+  select.addEventListener('change', () => setLang(select.value));
+  onLangChange((l) => (select.value = l));
+}

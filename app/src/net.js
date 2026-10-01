@@ -31,15 +31,24 @@ export class Net extends EventTarget {
     return Date.now() + this.offset;
   }
 
-  /** Opens the connection; `token` is a previously issued access token (may be empty). */
-  start(token) {
+  /**
+   * Opens the connection. `token` is a previously issued access token (may be empty);
+   * `invite` is a one-time invite, sent only with the first auth attempt.
+   */
+  start(token, invite = '') {
     this.token = token || '';
+    this.invite = invite;
     this.#open();
   }
 
   /** Sends the access password (the server answers with an 'auth' event). */
   login(password) {
     return this.send('auth', { password });
+  }
+
+  /** Redeems a one-time invite (the server answers with an 'auth' event). */
+  redeem(invite) {
+    return this.send('auth', { invite });
   }
 
   enterRoom(join) {
@@ -82,7 +91,7 @@ export class Net extends EventTarget {
       for (let i = 0; i < 5; i++) setTimeout(() => this.#ping(), i * 150);
       clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.#ping(), 15_000);
-      this.send('auth', { token: this.token });
+      this.send('auth', { token: this.token, invite: this.invite });
     };
 
     ws.onmessage = (e) => {
@@ -106,6 +115,7 @@ export class Net extends EventTarget {
   }
 
   #onAuth(result) {
+    this.invite = ''; // one-time: either redeemed now or useless
     if (result.ok) {
       this.authed = true;
       if (result.token) this.token = result.token;

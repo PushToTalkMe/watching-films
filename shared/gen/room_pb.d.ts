@@ -198,6 +198,12 @@ export declare type ClientMessage = Message<"wf.ClientMessage"> & {
      */
     value: Auth;
     case: "auth";
+  } | {
+    /**
+     * @generated from field: wf.CreateInvite create_invite = 8;
+     */
+    value: CreateInvite;
+    case: "createInvite";
   } | { case: undefined; value?: undefined };
 };
 
@@ -210,6 +216,7 @@ export declare const ClientMessageSchema: GenMessage<ClientMessage>;
 /**
  * Access check, required before Join when the server has ACCESS_PASSWORD set.
  * Send the password once; afterwards the token returned in AuthResult.
+ * A one-time invite (from the room creator) grants access to its room only.
  *
  * @generated from message wf.Auth
  */
@@ -223,6 +230,11 @@ export declare type Auth = Message<"wf.Auth"> & {
    * @generated from field: string token = 2;
    */
   token: string;
+
+  /**
+   * @generated from field: string invite = 3;
+   */
+  invite: string;
 };
 
 /**
@@ -230,6 +242,20 @@ export declare type Auth = Message<"wf.Auth"> & {
  * Use `create(AuthSchema)` to create a new message.
  */
 export declare const AuthSchema: GenMessage<Auth>;
+
+/**
+ * Room creator asks for a one-time invite to the current room.
+ *
+ * @generated from message wf.CreateInvite
+ */
+export declare type CreateInvite = Message<"wf.CreateInvite"> & {
+};
+
+/**
+ * Describes the message wf.CreateInvite.
+ * Use `create(CreateInviteSchema)` to create a new message.
+ */
+export declare const CreateInviteSchema: GenMessage<CreateInvite>;
 
 /**
  * @generated from message wf.Ping
@@ -438,6 +464,12 @@ export declare type ServerMessage = Message<"wf.ServerMessage"> & {
      */
     value: AuthResult;
     case: "auth";
+  } | {
+    /**
+     * @generated from field: wf.InviteCreated invite = 10;
+     */
+    value: InviteCreated;
+    case: "invite";
   } | { case: undefined; value?: undefined };
 };
 
@@ -471,9 +503,18 @@ export declare type AuthResult = Message<"wf.AuthResult"> & {
   required: boolean;
 
   /**
+   * error code, see ErrorNotice
+   *
    * @generated from field: string error = 4;
    */
   error: string;
+
+  /**
+   * set when access is limited to one room (invite guests)
+   *
+   * @generated from field: string room = 5;
+   */
+  room: string;
 };
 
 /**
@@ -481,6 +522,29 @@ export declare type AuthResult = Message<"wf.AuthResult"> & {
  * Use `create(AuthResultSchema)` to create a new message.
  */
 export declare const AuthResultSchema: GenMessage<AuthResult>;
+
+/**
+ * @generated from message wf.InviteCreated
+ */
+export declare type InviteCreated = Message<"wf.InviteCreated"> & {
+  /**
+   * @generated from field: string token = 1;
+   */
+  token: string;
+
+  /**
+   * ms since epoch
+   *
+   * @generated from field: double expires_at = 2;
+   */
+  expiresAt: number;
+};
+
+/**
+ * Describes the message wf.InviteCreated.
+ * Use `create(InviteCreatedSchema)` to create a new message.
+ */
+export declare const InviteCreatedSchema: GenMessage<InviteCreated>;
 
 /**
  * @generated from message wf.Pong
@@ -673,13 +737,17 @@ export declare type ReactionUpdate = Message<"wf.ReactionUpdate"> & {
 export declare const ReactionUpdateSchema: GenMessage<ReactionUpdate>;
 
 /**
+ * `code` is a stable identifier the client translates:
+ * bad_room, bad_name, auth_required, room_only, bad_source, owner_only_source,
+ * owner_only_control, owner_only_invite, wrong_password, too_many_attempts, invite_invalid
+ *
  * @generated from message wf.ErrorNotice
  */
 export declare type ErrorNotice = Message<"wf.ErrorNotice"> & {
   /**
-   * @generated from field: string msg = 1;
+   * @generated from field: string code = 1;
    */
-  msg: string;
+  code: string;
 };
 
 /**
