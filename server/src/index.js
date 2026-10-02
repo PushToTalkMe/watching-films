@@ -12,8 +12,11 @@ const HOST = process.env.HOST || '';
 const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || '';
 // App-wide access password. Empty = no password (development).
 const ACCESS_PASSWORD = process.env.ACCESS_PASSWORD || '';
-// Set when running behind a reverse proxy, so the client IP comes from X-Forwarded-For.
-const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+// Where the real client IP comes from (used by the password brute-force limit):
+//   ''           — the TCP peer (no proxy)
+//   '1'          — X-Forwarded-For, behind nginx/Caddy
+//   'cloudflare' — CF-Connecting-IP, behind Cloudflare (proxy or Tunnel)
+const TRUST_PROXY = process.env.TRUST_PROXY || '';
 
 // Devices store this token instead of the password. Changing ACCESS_PASSWORD revokes all tokens.
 const ACCESS_TOKEN = ACCESS_PASSWORD
@@ -42,7 +45,10 @@ function authBlocked(ip) {
 function authFailed(ip) {
   const f = authFailures.get(ip);
   if (!f || Date.now() > f.resetAt) authFailures.set(ip, { count: 1, resetAt: Date.now() + AUTH_WINDOW_MS });
-  else f.count++;
+  else if (++f.count === AUTH_MAX_FAILURES) {
+    // Only offenders are logged; regular connections' IPs are never written anywhere.
+    console.warn(`[auth] ${new Date().toISOString()} ${ip} blocked for ${AUTH_WINDOW_MS / 1000}s after ${AUTH_MAX_FAILURES} failed attempts`);
+  }
 }
 
 // ---------- One-time invites ----------
@@ -119,6 +125,21 @@ const CLIENT_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 const TAG_RE = /^[a-zA-Z0-9_-]{16,64}$/;
 const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000;
 
+// ---------- Connection liveness ----------
+// uWS heartbeat: after IDLE_TIMEOUT_S without incoming data it pings the client itself,
+// and closes the connection if the silence lasts another IDLE_TIMEOUT_S. Live clients ping
+// every 10 s at the app level (browsers don't expose protocol pings to JS) and reconnect on
+// their own when answers stop.
+const IDLE_TIMEOUT_S = 24;
+// A dropped connection (Wi-Fi ↔ LTE switch) usually comes back within seconds: wait before
+// announcing "X left", so a blip is invisible to the others.
+const RECONNECT_GRACE_MS = 10_000;
+
+/** Public user id = hash of the per-client secret: ids seen by others can't be claimed. */
+function publicId(secret) {
+  return createHash('sha256').update(`pushtowatch-client|${secret}`).digest('base64url').slice(0, 16);
+}
+
 const isBlob = (b, max) => b instanceof Uint8Array && b.length > 0 && b.length <= max;
 
 /**
@@ -137,6 +158,7 @@ function getRoom(id) {
       id,
       topic: `room:${id}`,
       members: new Set(),
+      pendingLeaves: new Map(), // userId -> timer, see RECONNECT_GRACE_MS
       known: new Map(),
       history: [],
       playback: { source: new Uint8Array(), playing: false, pos: 0, at: Date.now() },
@@ -237,9 +259,27 @@ function handleMessage(ws, msg) {
     if (!isBlob(name, MAX_NAME_BYTES)) return send(ws, 'error', { code: 'bad_name' });
 
     const room = getRoom(roomId);
-    const idTaken = [...room.members].some((m) => m.id === clientId);
+    data.id = CLIENT_ID_RE.test(clientId) ? publicId(clientId) : randomUUID();
+    // The same client reconnected before the server noticed its old connection died
+    // (half-open TCP after a network switch): the new connection replaces the old one.
+    const stale = [...room.members].find((m) => m.id === data.id);
+    if (stale) {
+      room.members.delete(stale);
+      stale.replaced = true;
+      try {
+        stale.ws?.end(4000, 'replaced');
+      } catch {}
+    }
+    // Back within the grace period: no "left"/"joined" notices for the others.
+    const pending = room.pendingLeaves.get(data.id);
+    if (pending) {
+      clearTimeout(pending);
+      room.pendingLeaves.delete(data.id);
+    }
+    const returning = !!stale || !!pending;
+
     data.room = room;
-    data.id = CLIENT_ID_RE.test(clientId) && !idTaken ? clientId : randomUUID();
+    data.ws = ws;
     data.name = name;
     data.owner = isOwnerProof(roomId, ownerProof);
     room.members.add(data);
@@ -255,7 +295,7 @@ function handleMessage(ws, msg) {
       googleApiKey: GOOGLE_API_KEY,
     });
     publishOthers(ws, room, 'users', { users: userList(room) });
-    publishOthers(ws, room, 'system', { kind: SystemNotice_Kind.JOIN, userId: data.id, ts: Date.now() });
+    if (!returning) publishOthers(ws, room, 'system', { kind: SystemNotice_Kind.JOIN, userId: data.id, ts: Date.now() });
     return;
   }
 
@@ -329,11 +369,16 @@ function handleMessage(ws, msg) {
 app.ws('/ws', {
   compression: uWS.DISABLED,
   maxPayloadLength: 16 * 1024,
-  idleTimeout: 60,
+  idleTimeout: IDLE_TIMEOUT_S,
   sendPingsAutomatically: true,
 
   upgrade: (res, req, context) => {
-    const forwarded = TRUST_PROXY ? req.getHeader('x-forwarded-for').split(',')[0].trim() : '';
+    const forwarded =
+      TRUST_PROXY === 'cloudflare'
+        ? req.getHeader('cf-connecting-ip').trim()
+        : TRUST_PROXY
+          ? req.getHeader('x-forwarded-for').split(',')[0].trim()
+          : '';
     const ip = forwarded || Buffer.from(res.getRemoteAddressAsText()).toString();
     res.upgrade(
       { ip, authed: !ACCESS_PASSWORD, scope: '' },
@@ -356,19 +401,28 @@ app.ws('/ws', {
 
   close: (ws) => {
     const data = ws.getUserData();
+    data.ws = null; // a closed uWS socket must never be touched again
     const room = data.room;
-    if (!room) return;
+    if (!room || data.replaced) return; // replaced by a reconnect: nothing to announce
     room.members.delete(data);
-    // The closed socket is already unsubscribed, so app.publish reaches only the others.
-    publish(room, 'users', { users: userList(room) });
-    publish(room, 'system', { kind: SystemNotice_Kind.LEAVE, userId: data.id, ts: Date.now() });
-    if (room.members.size === 0) {
-      // Pause so the room doesn't "keep playing" while nobody is watching.
-      room.playback.pos = currentPos(room.playback);
-      room.playback.playing = false;
-      room.playback.at = Date.now();
-      room.cleanupTimer = setTimeout(() => rooms.delete(room.id), EMPTY_ROOM_TTL_MS);
-    }
+    // Announce the departure only if the user doesn't come back within the grace period.
+    room.pendingLeaves.set(
+      data.id,
+      setTimeout(() => {
+        room.pendingLeaves.delete(data.id);
+        if ([...room.members].some((m) => m.id === data.id)) return;
+        // The closed socket is already unsubscribed, so app.publish reaches only the others.
+        publish(room, 'users', { users: userList(room) });
+        publish(room, 'system', { kind: SystemNotice_Kind.LEAVE, userId: data.id, ts: Date.now() });
+        if (room.members.size === 0) {
+          // Pause so the room doesn't "keep playing" while nobody is watching.
+          room.playback.pos = currentPos(room.playback);
+          room.playback.playing = false;
+          room.playback.at = Date.now();
+          room.cleanupTimer = setTimeout(() => rooms.delete(room.id), EMPTY_ROOM_TTL_MS);
+        }
+      }, RECONNECT_GRACE_MS),
+    );
   },
 });
 

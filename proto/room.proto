@@ -81,7 +81,8 @@ message Join {
   // "<id>.<owner commitment>", both derived from the room code; reveals nothing about the key.
   string room = 1;
   bytes name = 2; // E2E
-  // Stable per-tab id so reactions and "my messages" survive reconnects.
+  // Per-tab secret; the server derives the public user id from it (SHA-256), so reactions
+  // and "my messages" survive reconnects and nobody can claim someone else's id.
   string client_id = 3;
   // Creator only: the owner secret whose SHA-256 prefix is the commitment in `room`.
   bytes owner_proof = 4;

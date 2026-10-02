@@ -62,18 +62,28 @@ function client(name) {
   return {
     raw,
     ready: new Promise((r) => (ws.onopen = r)),
+    closed: new Promise((r) => (ws.onclose = r)),
     send: (kind, value) => ws.send(encodeClient(kind, value)),
     next(kind, timeout = 2000) {
       const i = inbox.findIndex((m) => m.case === kind);
       if (i >= 0) return Promise.resolve(inbox.splice(i, 1)[0].value);
       return new Promise((resolve, reject) => {
-        waiters.push({ kind, resolve });
-        setTimeout(() => reject(new Error(`${name}: timeout waiting for ${kind}`)), timeout);
+        const waiter = { kind, resolve };
+        waiters.push(waiter);
+        setTimeout(() => {
+          // Drop the expired waiter, or it would swallow a later message.
+          const j = waiters.indexOf(waiter);
+          if (j < 0) return;
+          waiters.splice(j, 1);
+          reject(new Error(`${name}: timeout waiting for ${kind}`));
+        }, timeout);
       });
     },
     close: () => ws.close(),
   };
 }
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Run the server with the same ACCESS_PASSWORD to cover the access check.
 // Note: the last check brute-forces the password and blocks this IP for a minute,
@@ -122,7 +132,8 @@ a.send('join', {
   ownerProof: fromBase64Url(ownerSecret),
 });
 const ja = await a.next('joined');
-assert(ja.you.id === 'alice-client-0001' && ja.users.length === 1, 'alice joined with her client id');
+const aliceId = ja.you.id;
+assert(/^[A-Za-z0-9_-]{16}$/.test(aliceId) && aliceId !== 'alice-client-0001' && ja.users.length === 1, 'alice joined; public id derived from her secret');
 assert(ja.you.owner && ja.users[0].owner, 'creator with owner secret is the owner');
 assert((await ka.decrypt('name', ja.you.name)) === 'Alice', 'name comes back encrypted and decrypts');
 
@@ -137,15 +148,16 @@ const jb = await b.next('joined');
 assert(jb.users.length === 2 && jb.known.length === 2, 'bob joined, sees 2 users');
 assert(!jb.you.owner, 'a wrong owner secret gives no ownership');
 const ua = await a.next('users');
-const bobName = await ka.decrypt('name', ua.users.find((u) => u.id === 'bob-client-0002').name);
+const bobId = jb.you.id;
+const bobName = await ka.decrypt('name', ua.users.find((u) => u.id === bobId).name);
 assert(bobName === 'Bob', 'alice decrypts bob name');
 const sys = await a.next('system');
-assert(sys.kind === SystemNotice_Kind.JOIN && sys.userId === 'bob-client-0002', 'join notice carries only user id');
+assert(sys.kind === SystemNotice_Kind.JOIN && sys.userId === bobId, 'join notice carries only user id');
 
 b.send('chat', { text: await kb.encrypt('chat', 'привет, тайное сообщение') });
 const ca = await a.next('chat');
 await b.next('chat');
-assert((await ka.decrypt('chat', ca.text)) === 'привет, тайное сообщение' && ca.from === 'bob-client-0002', 'encrypted chat delivered');
+assert((await ka.decrypt('chat', ca.text)) === 'привет, тайное сообщение' && ca.from === bobId, 'encrypted chat delivered');
 
 const tag = await ka.tag('🔥');
 a.send('react', { messageId: ca.id, tag, emoji: await ka.encrypt('emoji', '🔥') });
@@ -161,7 +173,7 @@ assert(rb.reactions.length === 1 && rb.reactions[0].userIds.length === 2, 'same 
 a.send('react', { messageId: ca.id, tag, emoji: await ka.encrypt('emoji', '🔥') });
 const rc = await b.next('reaction');
 await a.next('reaction');
-assert(rc.reactions[0].userIds.join() === 'bob-client-0002', 'reaction toggled off');
+assert(rc.reactions[0].userIds.join() === bobId, 'reaction toggled off');
 
 const movie = { url: 'https://drive.google.com/file/d/SECRETFILEID1234567890/view', title: 'Секретный фильм' };
 b.send('source', { source: await kb.encryptJson('source', { url: 'https://example.com/x.mp4', title: 'x' }) });
@@ -190,7 +202,7 @@ assert(sb.action === Action.SOURCE && (await kb.decryptJson('source', sb.playbac
 a.send('control', { action: Action.PLAY, pos: 10 });
 const pb = await b.next('playback');
 await a.next('playback');
-assert(pb.playback.playing && pb.playback.pos === 10 && pb.by === 'alice-client-0001', 'play broadcast');
+assert(pb.playback.playing && pb.playback.pos === 10 && pb.by === aliceId, 'play broadcast');
 
 b.send('control', { action: Action.PAUSE, pos: 1 });
 assert((await b.next('error')).code === 'owner_only_control', 'guest cannot pause/seek');
@@ -223,8 +235,9 @@ if (PASSWORD) {
   await a.next('users');
   await a.next('system');
   g.close();
-  await a.next('users');
-  await a.next('system');
+  // "Left" is announced after the reconnect grace period (10 s).
+  await a.next('users', 13000);
+  await a.next('system', 1000);
 
   // The same link a second time: burnt.
   const h = client('reuse');
@@ -251,10 +264,40 @@ const wire = [...a.raw, ...b.raw];
 const leaks = ['Alice', 'Bob', 'тайное', 'Секретный', 'SECRETFILEID', '🔥'].filter((s) => wire.some((m) => contains(m, s)));
 assert(leaks.length === 0, `no plaintext on the wire${leaks.length ? ` (leaked: ${leaks})` : ''}`);
 
-b.close();
-const left = await a.next('users');
-const bye = await a.next('system');
-assert(left.users.length === 1 && bye.kind === SystemNotice_Kind.LEAVE, 'alice notified when bob leaves');
+// ---------- Reconnects ----------
+const quiet = (c, kind, ms = 700) => c.next(kind, ms).then(() => false).catch(() => true);
+const bobJoin = async (c) => {
+  if (PASSWORD) {
+    c.send('auth', { token });
+    await c.next('auth');
+  }
+  c.send('join', { room: kb.roomId, name: await kb.encrypt('name', 'Bob'), clientId: 'bob-client-0002' });
+  return c.next('joined');
+};
+
+// Network switch: Bob reconnects while the server still holds his old (half-open) connection.
+const bob2 = client('bob-2');
+await bob2.ready;
+const jb2 = await bobJoin(bob2);
+const staleClosed = await Promise.race([b.closed.then(() => true), sleep(2000).then(() => false)]);
+assert(jb2.you.id === bobId, 'reconnect keeps the same user id');
+assert(staleClosed, 'new connection replaces (closes) the stale one');
+await a.next('users');
+assert(await quiet(a, 'system'), 'stale replacement is silent for the others');
+
+// Connection drops, Bob is back within the grace period: no "left" / "joined".
+bob2.close();
+await sleep(1000);
+const bob3 = client('bob-3');
+await bob3.ready;
+await bobJoin(bob3);
+await a.next('users');
+assert(await quiet(a, 'system', 11000), 'quick reconnect within 10 s is invisible to the others');
+
+bob3.close();
+const left = await a.next('users', 13000);
+const bye = await a.next('system', 1000);
+assert(left.users.length === 1 && bye.kind === SystemNotice_Kind.LEAVE && bye.userId === bobId, 'alice notified when bob really leaves');
 
 a.close();
 

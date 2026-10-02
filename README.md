@@ -112,6 +112,131 @@ server {
 }
 ```
 
+### Вариант со скрытым IP: Cloudflare Tunnel
+
+Сервер не открывает входящих портов (кроме SSH): `cloudflared` сам подключается к Cloudflare.
+nginx слушает только localhost, сертификаты не нужны (TLS на стороне Cloudflare).
+
+`server/.env`: `HOST=127.0.0.1`, `TRUST_PROXY=cloudflare`.
+
+`/etc/nginx/sites-available/pushtowatch` (+ симлинк в `sites-enabled`, `nginx -t && systemctl reload nginx`):
+
+```nginx
+server {
+    listen 127.0.0.1:8080;
+    server_name pushtowatch.online;
+
+    root /var/www/pushtowatch;
+    gzip on;
+    gzip_types text/css application/javascript image/svg+xml;
+
+    location / {
+        try_files $uri /index.html;
+    }
+
+    location /ws {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        # CF-Connecting-IP (реальный IP клиента) nginx передаёт серверу как есть
+        proxy_read_timeout 3600s;
+    }
+}
+```
+
+```sh
+cloudflared tunnel login
+cloudflared tunnel create pushtowatch
+cloudflared tunnel route dns pushtowatch pushtowatch.online
+```
+
+`/etc/cloudflared/config.yml`:
+
+```yaml
+tunnel: pushtowatch
+credentials-file: /root/.cloudflared/<tunnel-id>.json
+# TCP вместо QUIC (UDP): UDP/QUIC регулярно режется провайдерами и ТСПУ
+protocol: http2
+ingress:
+  - hostname: pushtowatch.online
+    service: http://127.0.0.1:8080
+  - service: http_status:404
+```
+
+`sudo cloudflared service install`. Проверить, что туннель поднялся по HTTP/2:
+`journalctl -u cloudflared | grep -i protocol` (должно быть `protocol=http2`).
+Файрвол сервера: входящие только SSH (`ufw default deny incoming && ufw allow OpenSSH && ufw enable`).
+
+### Настройка Cloudflare для домена
+
+**1. Подключить домен** (бесплатного плана Free достаточно)
+
+- dash.cloudflare.com → Add a domain → `pushtowatch.online` → план Free.
+- У регистратора домена заменить NS-серверы на два, которые выдаст Cloudflare.
+  Дождаться статуса **Active** (от нескольких минут до суток).
+- Если у регистратора включён DNSSEC — сначала выключить, потом включить уже в Cloudflare
+  (DNS → Settings → DNSSEC) и прописать DS-запись у регистратора.
+
+**2. DNS** (DNS → Records)
+
+- Запись для домена создаёт команда `cloudflared tunnel route dns …`:
+  `CNAME pushtowatch.online → <tunnel-id>.cfargotunnel.com`, **Proxied (оранжевое облако)**.
+- Удалить все `A`/`AAAA`-записи, указывающие на IP сервера (их добавляет импорт DNS при подключении
+  домена). Ни одна запись не должна раскрывать IP Fornex — ни для `www`, ни для `mail`, ни для `ssh`.
+- `www` (по желанию): `cloudflared tunnel route dns pushtowatch www.pushtowatch.online` и добавить
+  `www.pushtowatch.online` в `ingress` и `server_name` nginx.
+
+**3. SSL/TLS**
+
+- Overview → режим шифрования **Full** (до сервера трафик идёт по туннелю, режим влияет мало, но
+  `Flexible` не использовать).
+- Edge Certificates:
+  - **Always Use HTTPS** — On (никакого `http://` и голого `ws://`);
+  - **Minimum TLS Version** — TLS 1.2;
+  - **TLS 1.3** — On;
+  - **Automatic HTTPS Rewrites** — On;
+  - **HSTS** — включить после того, как всё заработало: max-age 6 месяцев, includeSubDomains,
+    No-Sniff (отменить HSTS быстро нельзя — браузеры его запоминают).
+  - **Encrypted ClientHello (ECH)** — если переключатель доступен, выключить: соединения с ECH
+    к Cloudflare из России блокируются.
+
+**4. Network**
+
+- **WebSockets** — On (обязательно, без этого `/ws` не работает).
+- **HTTP/3 (with QUIC)** — Off: QUIC (UDP) часто режется провайдерами, клиенты будут тратить время
+  на попытки перед откатом на TCP.
+- **0-RTT Connection Resumption** — Off.
+- **IP Geolocation** — по желанию.
+
+**5. Security** — ничего не должно мешать WebSocket и приложениям (.exe/.apk)
+
+- Security → Bots → **Bot Fight Mode** — Off: он выдаёт JS-проверку, которую WebSocket-подключение
+  пройти не может, и приложения не подключатся.
+- Security → Settings → **Security Level** — Medium; режим **I'm Under Attack** не включать
+  (ломает `/ws` по той же причине).
+- **Browser Integrity Check** — можно оставить; если приложения перестанут подключаться — выключить.
+- Защиту от подбора пароля делает сам сервер (по `CF-Connecting-IP`), дополнительный WAF не нужен.
+
+**6. Speed / Caching** — чтобы Cloudflare не ломал клиент
+
+- **Rocket Loader** — Off (переписывает загрузку JS-модулей и ломает приложение).
+- Scrape Shield → **Email Address Obfuscation** — Off (переписывает HTML).
+- Кэш: HTML Cloudflare по умолчанию не кэширует, файлы в `/assets/` имеют хеш в имени и кэшируются
+  безопасно. После выкладки новой версии клиента — Caching → Configuration → **Purge Everything**,
+  если старая версия ещё отдаётся.
+
+**7. Проверка**
+
+```sh
+curl -sI https://pushtowatch.online | grep -iE 'HTTP/|server|cf-ray'   # 200, server: cloudflare
+curl -sI http://pushtowatch.online | grep -iE 'HTTP/|location'         # 301 → https://
+```
+
+Открыть `https://pushtowatch.online` → DevTools → Network → WS: подключение к
+`wss://pushtowatch.online/ws` в статусе **101 Switching Protocols**. Убедиться, что IP сервера нигде
+не виден: `nslookup pushtowatch.online` должен возвращать только адреса Cloudflare.
+
 Сборка приложений под этот домен:
 
 ```powershell

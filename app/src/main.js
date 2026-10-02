@@ -198,9 +198,27 @@ function renderConn() {
   el.title = connStatus === 'offline' ? t('conn.offlineTitle') : t(`conn.${connStatus}`);
   if (connStatus === 'offline' && inLobby() && step === 'connecting') $('connecting-sub').textContent = t('connecting.retry');
 }
+// A network switch reconnects within a second or two: only show a problem that lasts.
+const CONN_ALERT_DELAY_MS = 3000;
+let connAlertTimer = null;
+let pendingConnStatus = '';
 net.addEventListener('status', ({ detail }) => {
-  connStatus = detail;
-  renderConn();
+  if (detail === 'online') {
+    clearTimeout(connAlertTimer);
+    connAlertTimer = null;
+    connStatus = 'online';
+    return renderConn();
+  }
+  pendingConnStatus = detail;
+  if (connStatus !== 'online') {
+    connStatus = detail;
+    return renderConn();
+  }
+  connAlertTimer ??= setTimeout(() => {
+    connAlertTimer = null;
+    connStatus = pendingConnStatus;
+    renderConn();
+  }, CONN_ALERT_DELAY_MS);
 });
 
 $('password-form').onsubmit = (e) => {
