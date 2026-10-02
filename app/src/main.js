@@ -58,7 +58,9 @@ const KEY_OWNED = 'ownedRooms';
 // the code is the encryption key, and these entries must not reveal it.
 const KEY_GUEST_TOKENS = 'guestTokens';
 
-const remembersRooms = () => local.get(KEY_REMEMBER) !== '0';
+// Off by default: the room code is the encryption key, keep it only if the user opts in.
+const remembersRooms = () => local.get(KEY_REMEMBER) === '1';
+if (!remembersRooms()) local.remove(KEY_LAST_ROOM); // saved by older versions (default was on)
 
 const roomIds = new Map();
 /** Room id for a code (cached); '' if it can't be derived here. */
