@@ -7,6 +7,8 @@ import { Action, SystemNotice_Kind, decodeClient, encodeServer } from 'shared';
 const uWS = createRequire(import.meta.url)('uWebSockets.js');
 
 const PORT = Number(process.env.PORT) || 3001;
+// Interface to listen on. Behind a reverse proxy use 127.0.0.1; empty = all interfaces.
+const HOST = process.env.HOST || '';
 const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || '';
 // App-wide access password. Empty = no password (development).
 const ACCESS_PASSWORD = process.env.ACCESS_PASSWORD || '';
@@ -378,12 +380,15 @@ app.any('/*', (res) => {
   res.writeStatus('404 Not Found').end();
 });
 
-app.listen(PORT, (token) => {
+const onListen = (token) => {
   if (!token) {
-    console.error(`Не удалось занять порт ${PORT}`);
+    console.error(`Не удалось занять ${HOST || '*'}:${PORT}`);
     process.exit(1);
   }
-  console.log(`Server: http://localhost:${PORT}  (ws: /ws, uWebSockets.js + protobuf, E2E content)`);
+  console.log(`Server: http://${HOST || 'localhost'}:${PORT}  (ws: /ws, uWebSockets.js + protobuf, E2E content)`);
   if (!GOOGLE_API_KEY) console.log('GOOGLE_API_KEY не задан — ссылки Drive работать не будут, прямые ссылки на mp4 работают.');
   if (!ACCESS_PASSWORD) console.log('ACCESS_PASSWORD не задан — вход без пароля (только для разработки).');
-});
+};
+
+if (HOST) app.listen(HOST, PORT, onListen);
+else app.listen(PORT, onListen);

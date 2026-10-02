@@ -1,4 +1,4 @@
-package com.watchingfilms.client
+package com.pushtowatch.client
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

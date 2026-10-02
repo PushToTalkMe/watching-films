@@ -39,10 +39,10 @@ android {
             }
         }
     }
-    namespace = "com.watchingfilms.client"
+    namespace = "com.pushtowatch.client"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.watchingfilms.client"
+        applicationId = "com.pushtowatch.client"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

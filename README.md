@@ -70,7 +70,7 @@ npm run build:android
 ```
 
 Подпись релиза — `app/src-tauri/gen/android/keystore.properties` (не в git), ключ лежит
-в `%USERPROFILE%\.android-keys\watching-films.jks`. **Ключ и пароль нужно сохранить**:
+в `%USERPROFILE%\.android-keys\pushtowatch.jks`. **Ключ и пароль нужно сохранить**:
 без них нельзя выпустить обновление поверх установленного приложения.
 
 Проверка с сервером на ПК в локальной сети (ws:// без TLS):
@@ -82,6 +82,43 @@ npm run build:android
 ```
 
 Порт 3001 должен быть открыт в брандмауэре Windows.
+
+## Продакшен (pushtowatch.online)
+
+Сервер и клиент на одном домене за nginx с TLS.
+
+```sh
+npm ci                     # нужен git: uWebSockets.js ставится из GitHub; Node.js 22
+npm run build              # клиент → app/dist → /var/www/pushtowatch
+npm start                  # сервер (под systemd/pm2)
+```
+
+`server/.env`: `HOST=127.0.0.1`, `TRUST_PROXY=1`, `ACCESS_PASSWORD`, `GOOGLE_API_KEY`.
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name pushtowatch.online;
+    root /var/www/pushtowatch;
+    location / { try_files $uri /index.html; }
+    location /ws {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_read_timeout 3600s;
+    }
+}
+```
+
+Сборка приложений под этот домен:
+
+```powershell
+$env:VITE_WS_URL = "wss://pushtowatch.online/ws"
+$env:VITE_PUBLIC_URL = "https://pushtowatch.online/"
+npm run build:android   # или build:desktop
+```
 
 ## Требования к видео
 
