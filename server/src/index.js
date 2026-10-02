@@ -334,6 +334,13 @@ function handleMessage(ws, msg) {
       return;
     }
 
+    case 'clearHistory': {
+      if (!data.owner) return send(ws, 'error', { code: 'owner_only_clear' });
+      room.history = [];
+      publish(room, 'historyCleared', { by: data.id });
+      return;
+    }
+
     case 'createInvite': {
       if (!data.owner) return send(ws, 'error', { code: 'owner_only_invite' });
       send(ws, 'invite', createInvite(room.id));

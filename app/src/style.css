@@ -483,6 +483,42 @@ button {
   margin: 2px 0 0;
 }
 
+.wipe-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -12px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.wipe-link:hover {
+  color: var(--danger);
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.toggle-row input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.chat-head {
+  align-items: center;
+}
+
 /* Language picker: native <select> (accessible, works on phones) styled as a chip */
 .lang-picker {
   position: relative;

@@ -171,6 +171,8 @@ server {
     listen 80;
     listen [::]:80;
     server_name pushtowatch.online;
+    access_log off;                          # без журнала IP и времени запросов
+    error_log /var/log/nginx/error.log crit;
     location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }
 }
 ```
@@ -199,6 +201,8 @@ server {
     listen 80;
     listen [::]:80;
     server_name pushtowatch.online;
+    access_log off;                          # без журнала IP и времени запросов
+    error_log /var/log/nginx/error.log crit;
 
     location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }
     location / { return 301 https://$host$request_uri; }
@@ -212,6 +216,8 @@ server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
     server_name pushtowatch.online;
+    access_log off;                          # без журнала IP и времени запросов
+    error_log /var/log/nginx/error.log crit;
 
     # --- TLS ---
     ssl_certificate     /etc/letsencrypt/live/pushtowatch.online/fullchain.pem;
@@ -306,6 +312,8 @@ nginx слушает только localhost, сертификаты не нуж�
 server {
     listen 127.0.0.1:8080;
     server_name pushtowatch.online;
+    access_log off;                          # без журнала IP и времени запросов
+    error_log /var/log/nginx/error.log crit;
 
     root /var/www/pushtowatch;
     gzip on;

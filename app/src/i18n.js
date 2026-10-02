@@ -151,6 +151,15 @@ const dict = {
     'emoji.movie': 'Movies & food',
     'emoji.misc': 'Other',
     'emoji.flags': 'Flags',
+
+    'privacy.remember': 'Remember the last room on this device',
+    'privacy.wipe': 'Erase data on this device',
+    'privacy.wipeConfirm':
+      'Erase the saved sign-in, name and rooms from this device? You will also lose control over rooms created on it.',
+    'chat.clear': 'Clear chat history',
+    'chat.clearConfirm': 'Delete all messages in this room for everyone?',
+    'sys.historyCleared': 'The room creator cleared the chat history',
+    'err.owner_only_clear': 'Only the room creator can clear the history',
   },
 
   ru: {
@@ -293,6 +302,15 @@ const dict = {
     'emoji.movie': 'Кино и еда',
     'emoji.misc': 'Разное',
     'emoji.flags': 'Флаги',
+
+    'privacy.remember': 'Запоминать последнюю комнату на этом устройстве',
+    'privacy.wipe': 'Стереть данные на этом устройстве',
+    'privacy.wipeConfirm':
+      'Стереть с этого устройства сохранённый вход, имя и комнаты? Управление комнатами, созданными на нём, тоже будет потеряно.',
+    'chat.clear': 'Очистить историю чата',
+    'chat.clearConfirm': 'Удалить все сообщения в комнате у всех участников?',
+    'sys.historyCleared': 'Создатель комнаты очистил историю чата',
+    'err.owner_only_clear': 'Очищать историю может только создатель комнаты',
   },
 
   fa: {
@@ -435,6 +453,15 @@ const dict = {
     'emoji.movie': 'فیلم و خوراکی',
     'emoji.misc': 'متفرقه',
     'emoji.flags': 'پرچم‌ها',
+
+    'privacy.remember': 'آخرین اتاق را در این دستگاه به خاطر بسپار',
+    'privacy.wipe': 'پاک کردن داده‌ها از این دستگاه',
+    'privacy.wipeConfirm':
+      'ورود ذخیره‌شده، نام و اتاق‌ها از این دستگاه پاک شوند؟ کنترل اتاق‌هایی که در این دستگاه ساخته شده‌اند هم از دست می‌رود.',
+    'chat.clear': 'پاک کردن تاریخچهٔ گفتگو',
+    'chat.clearConfirm': 'همهٔ پیام‌های این اتاق برای همه حذف شود؟',
+    'sys.historyCleared': 'سازندهٔ اتاق تاریخچهٔ گفتگو را پاک کرد',
+    'err.owner_only_clear': 'فقط سازندهٔ اتاق می‌تواند تاریخچه را پاک کند',
   },
 };
 

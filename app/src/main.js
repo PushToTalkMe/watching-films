@@ -46,11 +46,44 @@ const session = store('sessionStorage');
 // password), the name and the last room code.
 const KEY_TOKEN = 'accessToken';
 const KEY_NAME = 'name';
-const KEY_LAST_ROOM = 'lastRoom';
-// Rooms created on this device: code -> owner secret (proves "I'm the creator" to the server).
+const KEY_LAST_ROOM = 'lastRoom'; // only when "remember the last room" is on
+const KEY_REMEMBER = 'rememberRooms';
+// Current room of this tab, for reloads. sessionStorage: gone when the tab/app closes,
+// and the code never appears in the address bar or browser history.
+const KEY_CURRENT_ROOM = 'currentRoom';
+// Rooms created on this device: room id -> owner secret (proves "I'm the creator").
 const KEY_OWNED = 'ownedRooms';
-// Invite guests: code -> room-scoped session token (reconnects/reloads without a new invite).
+// Invite guests: room id -> room-scoped session token (reconnects/reloads without a new invite).
+// Both maps are keyed by the room id (one-way hash of the code), never by the code itself:
+// the code is the encryption key, and these entries must not reveal it.
 const KEY_GUEST_TOKENS = 'guestTokens';
+
+const remembersRooms = () => local.get(KEY_REMEMBER) !== '0';
+
+const roomIds = new Map();
+/** Room id for a code (cached); '' if it can't be derived here. */
+async function roomKeyOf(code) {
+  if (!roomIds.has(code)) {
+    try {
+      roomIds.set(code, (await openRoom(code)).roomId);
+    } catch {
+      return '';
+    }
+  }
+  return roomIds.get(code);
+}
+
+/** Looks up a per-room entry by room id; migrates entries stored by code (older versions). */
+function readRoomEntry(key, code, roomId) {
+  const map = readMap(key);
+  if (!roomId) return map[code];
+  if (map[code]) {
+    writeMapEntry(key, roomId, map[code]);
+    writeMapEntry(key, code, '');
+    return map[code];
+  }
+  return map[roomId];
+}
 
 const readMap = (key) => {
   try {
@@ -126,9 +159,9 @@ let scopedCode = ''; // set when this device only has invite access to one room
 // #fragment, which browsers never send to servers. The invite is single-use, so drop it
 // from the address bar right away (reloads must not resend a burnt token).
 const opened = parseLink(location.hash || new URLSearchParams(location.search).get('room') || '');
-let pendingCode = opened.code;
+let pendingCode = opened.code || session.get(KEY_CURRENT_ROOM) || '';
 const openedInvite = opened.invite;
-if (openedInvite) history.replaceState(null, '', `${location.pathname}#${opened.code}`);
+if (location.hash || location.search) history.replaceState(null, '', location.pathname);
 
 const inLobby = () => !$('lobby').classList.contains('hidden');
 
@@ -167,7 +200,7 @@ net.addEventListener('auth', ({ detail: r }) => {
     if (r.room) {
       // Invite access: valid for one room only.
       scopedCode = pendingCode || roomCode;
-      if (scopedCode && r.token) writeMapEntry(KEY_GUEST_TOKENS, scopedCode, r.token);
+      if (r.token) writeMapEntry(KEY_GUEST_TOKENS, r.room, r.token); // r.room = room id
     } else {
       scopedCode = '';
       if (r.token) local.set(KEY_TOKEN, r.token);
@@ -178,7 +211,7 @@ net.addEventListener('auth', ({ detail: r }) => {
   }
   // Stale tokens are useless now: forget them.
   local.remove(KEY_TOKEN);
-  if (pendingCode) writeMapEntry(KEY_GUEST_TOKENS, pendingCode, '');
+  if (pendingCode) roomKeyOf(pendingCode).then((id) => id && writeMapEntry(KEY_GUEST_TOKENS, id, ''));
   scopedCode = '';
   if (!inLobby()) leaveRoom(); // access revoked while in a room
   const message = r.error ? t(`err.${r.error}`) : '';
@@ -268,7 +301,7 @@ $('change-name').onclick = () => {
 $('create').onclick = async () => {
   if (!cryptoAvailable()) return enterRoom('');
   const { code, ownerSecret } = await newRoom();
-  writeMapEntry(KEY_OWNED, code, ownerSecret);
+  writeMapEntry(KEY_OWNED, await roomKeyOf(code), ownerSecret);
   enterRoom(code);
 };
 $('join-open').onclick = () => {
@@ -299,14 +332,17 @@ async function enterRoom(code) {
   }
   roomCode = code;
   pendingCode = '';
-  local.set(KEY_LAST_ROOM, code);
-  history.replaceState(null, '', `${location.pathname}#${code}`);
+  // Invite guests can't come back without the password anyway: don't leave the code behind.
+  if (remembersRooms() && !scopedCode) local.set(KEY_LAST_ROOM, code);
+  session.set(KEY_CURRENT_ROOM, code);
+  // Never keep the code (= encryption key) in the address bar / browser history.
+  history.replaceState(null, '', location.pathname);
 
   $('lobby').classList.add('hidden');
   room.classList.remove('hidden');
   $('room-id').textContent = code;
   $('messages').replaceChildren();
-  const ownerSecret = readMap(KEY_OWNED)[code];
+  const ownerSecret = readRoomEntry(KEY_OWNED, code, keys.roomId);
   net.enterRoom({
     room: keys.roomId,
     name: await keys.encrypt('name', local.get(KEY_NAME)),
@@ -345,6 +381,7 @@ function leaveRoom() {
   sourceCache.clear();
   room.classList.add('hidden');
   $('lobby').classList.remove('hidden');
+  session.remove(KEY_CURRENT_ROOM);
   history.replaceState(null, '', location.pathname);
   if (wasScoped) showStep('connecting');
   else showStep(local.get(KEY_NAME) ? 'choice' : 'name');
@@ -534,6 +571,10 @@ async function handle({ case: kind, value }) {
       }
       break;
     }
+    case 'historyCleared':
+      chat.reset([]);
+      chat.notice('sys.historyCleared');
+      break;
     case 'invite':
       if (inviteDialog.open) showInvite(value);
       break;
@@ -937,10 +978,43 @@ onLangChange(() => {
   if (inviteDialog.open && !inviteLink) $('invite-link').textContent = t('inviteDlg.creating');
 });
 
+// ---------- Privacy ----------
+
+// "Remember the last room": convenience vs. traces on the device.
+const rememberBox = $('remember-rooms');
+rememberBox.checked = remembersRooms();
+rememberBox.addEventListener('change', () => {
+  local.set(KEY_REMEMBER, rememberBox.checked ? '1' : '0');
+  if (!rememberBox.checked) {
+    local.remove(KEY_LAST_ROOM);
+    $('resume').classList.add('hidden');
+  }
+});
+
+// Erase everything this app stored on the device (keeps only the UI language).
+$('wipe-data').onclick = () => {
+  if (!confirm(t('privacy.wipeConfirm'))) return;
+  const lang = local.get('lang');
+  try {
+    localStorage.clear();
+    sessionStorage.clear();
+  } catch {}
+  if (lang) local.set('lang', lang);
+  location.replace(location.pathname);
+};
+
+// Creator: delete the room's chat history on the server for everyone.
+$('clear-history').onclick = () => {
+  if (confirm(t('chat.clearConfirm'))) net.send('clearHistory', {});
+};
+
 // ---------- Start ----------
 
 showStep('connecting');
 renderConn();
-// Invite links: try a stored token first (full access or this room's guest session),
-// and redeem the one-time invite only if needed.
-net.start(local.get(KEY_TOKEN) || (pendingCode && readMap(KEY_GUEST_TOKENS)[pendingCode]) || '', openedInvite);
+// Invite links / reloads: try a stored token first (full access or this room's guest
+// session), and redeem the one-time invite only if needed.
+(async () => {
+  const guestToken = pendingCode ? readRoomEntry(KEY_GUEST_TOKENS, pendingCode, await roomKeyOf(pendingCode)) : '';
+  net.start(local.get(KEY_TOKEN) || guestToken || '', openedInvite);
+})();

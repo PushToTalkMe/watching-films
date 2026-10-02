@@ -58,8 +58,12 @@ message ClientMessage {
     React react = 6;
     Auth auth = 7;
     CreateInvite create_invite = 8;
+    ClearHistory clear_history = 9;
   }
 }
+
+// Room creator deletes the chat history on the server for everyone.
+message ClearHistory {}
 
 // Access check, required before Join when the server has ACCESS_PASSWORD set.
 // Send the password once; afterwards the token returned in AuthResult.
@@ -123,7 +127,12 @@ message ServerMessage {
     ReactionUpdate reaction = 8;
     AuthResult auth = 9;
     InviteCreated invite = 10;
+    HistoryCleared history_cleared = 11;
   }
+}
+
+message HistoryCleared {
+  string by = 1; // user id
 }
 
 message AuthResult {
@@ -181,7 +190,8 @@ message ReactionUpdate {
 
 // `code` is a stable identifier the client translates:
 // bad_room, bad_name, auth_required, room_only, bad_source, owner_only_source,
-// owner_only_control, owner_only_invite, wrong_password, too_many_attempts, invite_invalid
+// owner_only_control, owner_only_invite, owner_only_clear, wrong_password, too_many_attempts,
+// invite_invalid
 message ErrorNotice {
   string code = 1;
 }

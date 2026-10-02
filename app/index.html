@@ -78,6 +78,10 @@
             <span data-i18n="choice.resume"></span>
             <i data-icon="arrowRight" data-size="16" class="flip-rtl"></i>
           </button>
+          <label class="toggle-row">
+            <input type="checkbox" id="remember-rooms" />
+            <span data-i18n="privacy.remember"></span>
+          </label>
         </div>
 
         <form class="step" data-step="join" id="join-form" novalidate>
@@ -91,6 +95,7 @@
         </form>
 
         <p class="lobby-foot"><i data-icon="shield" data-size="14"></i><span data-i18n="lobby.e2e"></span></p>
+        <button type="button" class="link-btn center wipe-link" id="wipe-data"><i data-icon="trash" data-size="13"></i><span data-i18n="privacy.wipe"></span></button>
       </div>
     </section>
 
@@ -166,6 +171,10 @@
           <header class="chat-head">
             <span class="chat-title" data-i18n="chat.title"></span>
             <span id="user-count" class="chat-count"></span>
+            <div class="spacer"></div>
+            <button id="clear-history" class="icon-btn owner-only" type="button" data-i18n-aria="chat.clear" data-i18n-title="chat.clear">
+              <i data-icon="trash" data-size="17"></i>
+            </button>
           </header>
           <ul id="messages" class="messages" aria-live="polite"></ul>
           <div id="emoji-picker" class="emoji-picker hidden" role="dialog" data-i18n-aria="chat.emoji"></div>

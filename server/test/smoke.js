@@ -212,6 +212,27 @@ const sk = await b.next('playback');
 await a.next('playback');
 assert(sk.action === Action.SEEK && sk.playback.pos === 42.5 && sk.playback.playing, 'seek broadcast');
 
+// ---------- Clearing the chat history ----------
+b.send('clearHistory', {});
+assert((await b.next('error')).code === 'owner_only_clear', 'guest cannot clear the history');
+a.send('clearHistory', {});
+const hc = await b.next('historyCleared');
+await a.next('historyCleared');
+assert(hc.by === aliceId, 'creator clears the history for everyone');
+const peek = client('peek');
+await peek.ready;
+if (PASSWORD) {
+  peek.send('auth', { token });
+  await peek.next('auth');
+}
+peek.send('join', { room: ka.roomId, name: await ka.encrypt('name', 'P'), clientId: 'peek-client-0005' });
+assert((await peek.next('joined')).history.length === 0, 'cleared history is gone from the server');
+await a.next('users');
+await a.next('system');
+peek.close();
+await a.next('users', 13000); // "left" after the reconnect grace period
+await a.next('system', 1000);
+
 // ---------- One-time invites ----------
 b.send('createInvite', {});
 assert((await b.next('error')).code === 'owner_only_invite', 'only the creator can make invites');

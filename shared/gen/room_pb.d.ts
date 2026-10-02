@@ -204,6 +204,12 @@ export declare type ClientMessage = Message<"wf.ClientMessage"> & {
      */
     value: CreateInvite;
     case: "createInvite";
+  } | {
+    /**
+     * @generated from field: wf.ClearHistory clear_history = 9;
+     */
+    value: ClearHistory;
+    case: "clearHistory";
   } | { case: undefined; value?: undefined };
 };
 
@@ -212,6 +218,20 @@ export declare type ClientMessage = Message<"wf.ClientMessage"> & {
  * Use `create(ClientMessageSchema)` to create a new message.
  */
 export declare const ClientMessageSchema: GenMessage<ClientMessage>;
+
+/**
+ * Room creator deletes the chat history on the server for everyone.
+ *
+ * @generated from message wf.ClearHistory
+ */
+export declare type ClearHistory = Message<"wf.ClearHistory"> & {
+};
+
+/**
+ * Describes the message wf.ClearHistory.
+ * Use `create(ClearHistorySchema)` to create a new message.
+ */
+export declare const ClearHistorySchema: GenMessage<ClearHistory>;
 
 /**
  * Access check, required before Join when the server has ACCESS_PASSWORD set.
@@ -294,7 +314,8 @@ export declare type Join = Message<"wf.Join"> & {
   name: Uint8Array;
 
   /**
-   * Stable per-tab id so reactions and "my messages" survive reconnects.
+   * Per-tab secret; the server derives the public user id from it (SHA-256), so reactions
+   * and "my messages" survive reconnects and nobody can claim someone else's id.
    *
    * @generated from field: string client_id = 3;
    */
@@ -470,6 +491,12 @@ export declare type ServerMessage = Message<"wf.ServerMessage"> & {
      */
     value: InviteCreated;
     case: "invite";
+  } | {
+    /**
+     * @generated from field: wf.HistoryCleared history_cleared = 11;
+     */
+    value: HistoryCleared;
+    case: "historyCleared";
   } | { case: undefined; value?: undefined };
 };
 
@@ -478,6 +505,24 @@ export declare type ServerMessage = Message<"wf.ServerMessage"> & {
  * Use `create(ServerMessageSchema)` to create a new message.
  */
 export declare const ServerMessageSchema: GenMessage<ServerMessage>;
+
+/**
+ * @generated from message wf.HistoryCleared
+ */
+export declare type HistoryCleared = Message<"wf.HistoryCleared"> & {
+  /**
+   * user id
+   *
+   * @generated from field: string by = 1;
+   */
+  by: string;
+};
+
+/**
+ * Describes the message wf.HistoryCleared.
+ * Use `create(HistoryClearedSchema)` to create a new message.
+ */
+export declare const HistoryClearedSchema: GenMessage<HistoryCleared>;
 
 /**
  * @generated from message wf.AuthResult
@@ -739,7 +784,8 @@ export declare const ReactionUpdateSchema: GenMessage<ReactionUpdate>;
 /**
  * `code` is a stable identifier the client translates:
  * bad_room, bad_name, auth_required, room_only, bad_source, owner_only_source,
- * owner_only_control, owner_only_invite, wrong_password, too_many_attempts, invite_invalid
+ * owner_only_control, owner_only_invite, owner_only_clear, wrong_password, too_many_attempts,
+ * invite_invalid
  *
  * @generated from message wf.ErrorNotice
  */
