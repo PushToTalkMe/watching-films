@@ -85,34 +85,215 @@ npm run build:android
 
 ## Продакшен (pushtowatch.online)
 
-Сервер и клиент на одном домене за nginx с TLS.
+Сервер и клиент на одном домене. Два варианта: **А** — напрямую через nginx (IP сервера открыт),
+**Б** — через Cloudflare Tunnel (IP скрыт). Общая часть одинаковая.
+
+### Общее: сервер и клиент
+
+Ubuntu 22.04/24.04, Node.js 22 LTS, git (uWebSockets.js ставится из GitHub).
 
 ```sh
-npm ci                     # нужен git: uWebSockets.js ставится из GitHub; Node.js 22
-npm run build              # клиент → app/dist → /var/www/pushtowatch
-npm start                  # сервер (под systemd/pm2)
+sudo useradd --system --create-home --shell /usr/sbin/nologin pushtowatch
+sudo -u pushtowatch git clone <repo> /home/pushtowatch/app
+cd /home/pushtowatch/app
+sudo -u pushtowatch npm ci
+sudo -u pushtowatch npm run build                 # клиент → app/dist
+sudo mkdir -p /var/www/pushtowatch
+sudo rsync -a --delete app/dist/ /var/www/pushtowatch/
+sudo -u pushtowatch cp server/.env.example server/.env   # заполнить, см. ниже
+sudo chmod 600 server/.env
 ```
 
-`server/.env`: `HOST=127.0.0.1`, `TRUST_PROXY=1`, `ACCESS_PASSWORD`, `GOOGLE_API_KEY`.
+`server/.env`:
+
+```
+PORT=3001
+HOST=127.0.0.1               # сервер доступен только через nginx
+TRUST_PROXY=1                # вариант А; для варианта Б — cloudflare
+ACCESS_PASSWORD=…
+GOOGLE_API_KEY=AIzaSy…
+```
+
+Запуск под pm2 — конфиг в репозитории: [server/ecosystem.config.cjs](server/ecosystem.config.cjs).
+Комнаты хранятся в памяти процесса, поэтому сервер работает **ровно в одном экземпляре**
+(`fork`, `instances: 1`) — кластерный режим pm2 (`-i max`) не использовать.
+
+```sh
+sudo npm install -g pm2
+cd /home/pushtowatch/app/server
+sudo -u pushtowatch -H pm2 start ecosystem.config.cjs
+sudo -u pushtowatch -H pm2 save                      # запомнить список процессов
+# автозапуск после перезагрузки (pm2 сам создаст службу pm2-pushtowatch):
+sudo env PATH=$PATH:/usr/bin pm2 startup systemd -u pushtowatch --hp /home/pushtowatch
+```
+
+```sh
+sudo -u pushtowatch -H pm2 status
+sudo -u pushtowatch -H pm2 logs pushtowatch          # лог: "Server: http://127.0.0.1:3001"
+sudo -u pushtowatch -H pm2 restart pushtowatch
+```
+
+Обновление: `git pull && npm ci && npm run build`, `rsync` статики,
+`sudo -u pushtowatch -H pm2 restart pushtowatch`.
+
+Логи pm2 копятся бесконечно — включить ротацию:
+`sudo -u pushtowatch -H pm2 install pm2-logrotate`.
+
+### Вариант А: напрямую через nginx (TLS 1.2/1.3, только TCP, без QUIC)
+
+Снаружи открыты только 443 (HTTPS + WSS) и 80 (редирект на HTTPS и выпуск сертификата).
+QUIC/HTTP3 не используется: в конфиге нет `listen … quic` и заголовка `Alt-Svc`, поэтому
+браузеры даже не пытаются слать UDP — весь трафик выглядит как обычный HTTPS по TCP.
+
+**1. Файрвол** — UDP/443 не открываем вообще:
+
+```sh
+sudo ufw default deny incoming
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+```
+
+**2. nginx и сертификат Let's Encrypt:**
+
+```sh
+sudo apt install nginx certbot
+sudo mkdir -p /var/www/letsencrypt
+sudo openssl dhparam -out /etc/nginx/dhparam.pem 2048   # для DHE-шифров TLS 1.2
+```
+
+Сначала временный конфиг только на 80 — чтобы certbot смог получить сертификат:
 
 ```nginx
+# /etc/nginx/sites-available/pushtowatch
 server {
-    listen 443 ssl http2;
+    listen 80;
+    listen [::]:80;
     server_name pushtowatch.online;
-    root /var/www/pushtowatch;
-    location / { try_files $uri /index.html; }
-    location /ws {
-        proxy_pass http://127.0.0.1:3001;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_read_timeout 3600s;
-    }
+    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }
 }
 ```
 
-### Вариант со скрытым IP: Cloudflare Tunnel
+```sh
+sudo ln -s /etc/nginx/sites-available/pushtowatch /etc/nginx/sites-enabled/
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot certonly --webroot -w /var/www/letsencrypt -d pushtowatch.online \
+     --deploy-hook "systemctl reload nginx"
+```
+
+Продление сертификата certbot делает сам (systemd-таймер), `--deploy-hook` перезагружает nginx.
+
+**3. Боевой конфиг** — заменить `/etc/nginx/sites-available/pushtowatch` целиком:
+
+```nginx
+# WebSocket: Connection: upgrade только для запросов с Upgrade
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# HTTP → HTTPS (и выпуск/продление сертификата)
+server {
+    listen 80;
+    listen [::]:80;
+    server_name pushtowatch.online;
+
+    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    # Только TCP. Без "listen 443 quic" — HTTP/3/QUIC (UDP) выключен.
+    # Синтаксис для nginx 1.24 (Ubuntu 24.04). Для nginx ≥ 1.25.1 можно писать
+    # "listen 443 ssl;" + отдельной строкой "http2 on;" (старый вариант там тоже работает,
+    # только с предупреждением).
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name pushtowatch.online;
+
+    # --- TLS ---
+    ssl_certificate     /etc/letsencrypt/live/pushtowatch.online/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/pushtowatch.online/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384;
+    ssl_prefer_server_ciphers off;
+    ssl_dhparam /etc/nginx/dhparam.pem;
+    ssl_session_cache shared:TLS:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+    ssl_early_data off;         # без 0-RTT (повторяемые запросы)
+    # OCSP stapling не включаем: Let's Encrypt с 2025 года не поддерживает OCSP.
+
+    # --- Заголовки ---
+    server_tokens off;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header X-Frame-Options DENY always;
+    # Alt-Svc НЕ добавлять: он приглашает браузер перейти на QUIC.
+
+    # --- Клиент (статика) ---
+    root /var/www/pushtowatch;
+    index index.html;
+    gzip on;
+    gzip_types text/css application/javascript image/svg+xml application/json;
+
+    location / {
+        try_files $uri /index.html;
+        add_header Cache-Control "no-cache" always;   # index.html всегда свежий
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    }
+
+    location /assets/ {
+        # имена файлов с хешем — можно кэшировать навсегда
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    }
+
+    # --- WebSocket → сервер ---
+    location = /ws {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        # Ровно IP клиента (не дописывать к присланному): подделать заголовок нельзя,
+        # сервер берёт его для защиты от подбора пароля (TRUST_PROXY=1).
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_read_timeout 3600s;   # heartbeat клиента — каждые 10 с, так что запас большой
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+    }
+
+    location = /health { proxy_pass http://127.0.0.1:3001; }
+}
+```
+
+> `add_header` внутри `location` отменяет заголовки уровня `server`, поэтому HSTS повторён в
+> `location` с собственным `Cache-Control`.
+
+```sh
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+**4. Проверка:**
+
+```sh
+curl -sI http://pushtowatch.online | grep -iE 'HTTP/|location'           # 301 → https://
+curl -sI https://pushtowatch.online | grep -iE 'HTTP/|strict|alt-svc'     # 200, HSTS, alt-svc нет
+curl -s https://pushtowatch.online/health                                 # {"ok":true,...}
+openssl s_client -connect pushtowatch.online:443 -tls1_1 </dev/null       # должно падать
+openssl s_client -connect pushtowatch.online:443 -tls1_3 </dev/null | grep -i protocol
+sudo ss -ulpn | grep ':443' || echo "UDP/443 не слушается — QUIC выключен"
+sudo ss -tlpn | grep 3001                                                  # только 127.0.0.1:3001
+```
+
+В браузере: DevTools → Network → колонка Protocol — `h2` (не `h3`); WS-подключение к
+`wss://pushtowatch.online/ws` — **101 Switching Protocols**. Оценка TLS: ssllabs.com/ssltest (A/A+).
+
+### Вариант Б: скрытый IP через Cloudflare Tunnel
 
 Сервер не открывает входящих портов (кроме SSH): `cloudflared` сам подключается к Cloudflare.
 nginx слушает только localhost, сертификаты не нужны (TLS на стороне Cloudflare).
