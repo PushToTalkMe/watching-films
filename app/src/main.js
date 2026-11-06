@@ -745,21 +745,33 @@ function togglePlay() {
 // their own room and everyone else would run ahead. So the creator's app pauses the room at
 // the creator's position while loading and resumes from there once playback can continue.
 
+// While waiting, the creator's own <video> keeps playing (player.holdLocal): a paused video
+// isn't downloaded by Safari on iPhone, which would wait forever. As a safety net the wait is
+// capped, after which the room resumes anyway and auto-waiting pauses for a minute.
+
 const OWNER_STALL_MS = 1500; // short hiccups don't pause everyone
+const OWNER_WAIT_MAX_MS = 10_000; // never hold everyone longer than this
+const OWNER_WAIT_COOLDOWN_MS = 60_000;
 let ownerStallTimer = null;
 let waitingForOwner = false; // we paused the room because our video is loading
+let waitStartedAt = 0;
+let noAutoWaitUntil = 0;
 
 function stopWaitingForOwner() {
   clearTimeout(ownerStallTimer);
   waitingForOwner = false;
+  player.holdLocal = false;
 }
 
 video.addEventListener('waiting', () => {
   if (!isOwner || !player.pb.playing || waitingForOwner || video.ended) return;
+  if (performance.now() < noAutoWaitUntil) return;
   clearTimeout(ownerStallTimer);
   ownerStallTimer = setTimeout(() => {
     if (!isOwner || !player.pb.playing || video.readyState >= 3 || video.ended) return;
     waitingForOwner = true;
+    waitStartedAt = performance.now();
+    player.holdLocal = true;
     net.send('control', { action: Action.PAUSE, pos: video.currentTime });
   }, OWNER_STALL_MS);
 });
@@ -767,9 +779,13 @@ video.addEventListener('waiting', () => {
 function resumeIfOwnerReady() {
   if (!waitingForOwner) return;
   if (!isOwner) return stopWaitingForOwner();
-  if (video.seeking || video.readyState < 3) return;
-  waitingForOwner = false;
-  if (!player.pb.playing) net.send('control', { action: Action.PLAY, pos: video.currentTime });
+  const tooLong = performance.now() - waitStartedAt > OWNER_WAIT_MAX_MS;
+  if (!tooLong && (video.seeking || video.readyState < 3)) return;
+  const roomPaused = !player.pb.playing;
+  stopWaitingForOwner();
+  if (tooLong) noAutoWaitUntil = performance.now() + OWNER_WAIT_COOLDOWN_MS;
+  // Ready: continue from where our video is. Gave up: continue from where the room paused.
+  if (roomPaused) net.send('control', { action: Action.PLAY, pos: tooLong ? player.expected() : video.currentTime });
 }
 for (const ev of ['canplay', 'canplaythrough', 'playing']) {
   video.addEventListener(ev, () => {

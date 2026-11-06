@@ -32,6 +32,9 @@ export class SyncPlayer extends EventTarget {
     this.net = net;
     this.pb = { src: null, playing: false, pos: 0, at: 0 };
     this.blocked = false; // autoplay blocked by the browser
+    // Set while the room waits for this (creator's) video to load: keep the element playing
+    // even though the room is paused — Safari on iPhone doesn't download a paused video.
+    this.holdLocal = false;
     this.playPending = false; // a play() call hasn't settled yet
     this.lastSeekAt = 0;
     this.loadStartedAt = 0; // set when a seek had to download data
@@ -156,6 +159,14 @@ export class SyncPlayer extends EventTarget {
 
     const target = this.expected();
     const diff = v.currentTime - target; // > 0: ahead of the room, < 0: behind
+
+    if (!this.pb.playing && this.holdLocal) {
+      // Keep loading; only follow an explicit jump to another position.
+      v.playbackRate = 1;
+      if (Math.abs(diff) > 1) this.#seekTo(target);
+      if (v.paused && !this.blocked) this.#play();
+      return;
+    }
 
     if (!this.pb.playing) {
       if (!v.paused) v.pause();
