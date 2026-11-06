@@ -878,17 +878,30 @@ function setFsUi(on) {
   wake();
 }
 
+// iPhone Safari can't put page elements into fullscreen (only a bare <video>, in the iOS
+// player). As a Home Screen app it has no browser bars, so our own fullscreen view fills the
+// screen. iPadOS supports element fullscreen (prefixed in older versions).
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_STANDALONE =
+  navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+const canFullscreenElements = () =>
+  !!(document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+  !!(roomBody.requestFullscreen || roomBody.webkitRequestFullscreen);
+
 async function enterFullscreen() {
+  if (!IN_APP && IS_IOS && !IS_STANDALONE && !canFullscreenElements()) return iosFullscreenDialog.showModal();
   setFsUi(true);
   if (IN_APP) {
     // The HTML Fullscreen API only fills the webview, so fullscreen the window itself.
     try {
       await getCurrentWindow().setFullscreen(true);
     } catch {}
-  } else {
+  } else if (canFullscreenElements()) {
     // The whole room body (player + chat) goes fullscreen so the chat stays visible.
     try {
-      await roomBody.requestFullscreen?.({ navigationUI: 'hide' });
+      if (roomBody.requestFullscreen) await roomBody.requestFullscreen({ navigationUI: 'hide' });
+      else roomBody.webkitRequestFullscreen();
     } catch {}
   }
   try {
@@ -903,9 +916,10 @@ async function exitFullscreen() {
     try {
       await getCurrentWindow().setFullscreen(false);
     } catch {}
-  } else if (document.fullscreenElement) {
+  } else if (fullscreenElement()) {
     try {
-      await document.exitFullscreen();
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else document.webkitExitFullscreen();
     } catch {}
   }
   try {
@@ -917,10 +931,28 @@ const toggleFullscreen = () => (isFs() ? exitFullscreen() : enterFullscreen());
 $('fullscreen').onclick = toggleFullscreen;
 renderFsButton();
 
-document.addEventListener('fullscreenchange', () => {
-  // Browser fullscreen exited via Esc / system gesture.
-  if (!document.fullscreenElement && isFs() && !IN_APP) setFsUi(false);
-});
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+  document.addEventListener(ev, () => {
+    // Browser fullscreen exited via Esc / system gesture.
+    if (!fullscreenElement() && isFs() && !IN_APP) setFsUi(false);
+  });
+}
+
+// iPhone in Safari: explain the Home Screen app, or fall back to the iOS video player.
+const iosFullscreenDialog = $('ios-fs-dialog');
+$('ios-fs-native').onclick = () => {
+  iosFullscreenDialog.close();
+  // Must run inside the tap. Sync keeps working: the player still drives this <video>.
+  try {
+    video.webkitEnterFullscreen?.();
+  } catch {}
+};
+$('ios-fs-keep').onclick = () => {
+  iosFullscreenDialog.close();
+  setFsUi(true); // in-page fullscreen with the chat; Safari's bars stay visible
+};
+$('ios-fs-close').onclick = () => iosFullscreenDialog.close();
+iosFullscreenDialog.addEventListener('click', (e) => e.target === iosFullscreenDialog && iosFullscreenDialog.close());
 
 let unread = 0;
 function bumpUnread() {
@@ -975,7 +1007,7 @@ chatInput.addEventListener('blur', wake);
 // ---------- Keyboard ----------
 
 document.addEventListener('keydown', (e) => {
-  if (room.classList.contains('hidden') || dialog.open || inviteDialog.open) return;
+  if (room.classList.contains('hidden') || dialog.open || inviteDialog.open || iosFullscreenDialog.open) return;
   const typing = e.target.closest('input, textarea, select, .lang-picker');
 
   if (e.key === 'Escape') {

@@ -6,6 +6,13 @@
     <meta name="theme-color" content="#09090b" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Installable web app: on iPhone, "Add to Home Screen" opens it without Safari's bars -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="PushToWatch" />
     <title>PushToWatch</title>
   </head>
   <body>
@@ -219,6 +226,25 @@
           <button class="btn btn-ghost" id="invite-new" type="button" data-i18n="inviteDlg.new"></button>
           <button class="btn btn-secondary hidden" id="invite-share" type="button"><i data-icon="share" data-size="17"></i><span data-i18n="inviteDlg.share"></span></button>
           <button class="btn btn-primary" id="invite-copy" type="button"><i data-icon="copy" data-size="17"></i><span data-i18n="inviteDlg.copy"></span></button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="ios-fs-dialog" class="dialog">
+      <div class="dialog-body">
+        <div class="dialog-head">
+          <h2 data-i18n="ios.title"></h2>
+          <button class="icon-btn" id="ios-fs-close" type="button" data-i18n-aria="common.close"><i data-icon="close" data-size="18"></i></button>
+        </div>
+        <p class="dialog-sub" data-i18n="ios.text"></p>
+        <ol class="ios-steps">
+          <li><i data-icon="share" data-size="18"></i><span data-i18n="ios.step1"></span></li>
+          <li><i data-icon="plus" data-size="18"></i><span data-i18n="ios.step2"></span></li>
+        </ol>
+        <p class="dialog-note" data-i18n="ios.note"></p>
+        <div class="dialog-actions">
+          <button class="btn btn-ghost" id="ios-fs-keep" type="button" data-i18n="ios.keep"></button>
+          <button class="btn btn-primary" id="ios-fs-native" type="button"><i data-icon="maximize" data-size="17"></i><span data-i18n="ios.native"></span></button>
         </div>
       </div>
     </dialog>

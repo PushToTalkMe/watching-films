@@ -161,6 +161,15 @@ const dict = {
     'chat.clearConfirm': 'Delete all messages in this room for everyone?',
     'sys.historyCleared': 'The room creator cleared the chat history',
     'err.owner_only_clear': 'Only the room creator can clear the history',
+
+    'ios.title': 'Full screen on iPhone',
+    'ios.text':
+      'Safari on iPhone doesn’t let websites go full screen. Add PushToWatch to your Home Screen: it will open without the browser bars, with the chat over the movie.',
+    'ios.step1': 'Tap “Share” in the Safari toolbar',
+    'ios.step2': 'Choose “Add to Home Screen”',
+    'ios.note': 'The Home Screen app has its own storage, so you’ll sign in there once more.',
+    'ios.native': 'Video full screen (no chat)',
+    'ios.keep': 'Keep the chat',
   },
 
   ru: {
@@ -312,6 +321,15 @@ const dict = {
     'chat.clearConfirm': 'Удалить все сообщения в комнате у всех участников?',
     'sys.historyCleared': 'Создатель комнаты очистил историю чата',
     'err.owner_only_clear': 'Очищать историю может только создатель комнаты',
+
+    'ios.title': 'Весь экран на iPhone',
+    'ios.text':
+      'Safari на iPhone не даёт сайтам разворачиваться на весь экран. Добавьте PushToWatch на экран «Домой»: он будет открываться без панелей браузера, с чатом поверх фильма.',
+    'ios.step1': 'Нажмите «Поделиться» на панели Safari',
+    'ios.step2': 'Выберите «На экран „Домой“»',
+    'ios.note': 'У приложения на экране «Домой» своё хранилище, поэтому войти там придётся ещё раз.',
+    'ios.native': 'Видео на весь экран (без чата)',
+    'ios.keep': 'Оставить с чатом',
   },
 
   fa: {
@@ -463,6 +481,15 @@ const dict = {
     'chat.clearConfirm': 'همهٔ پیام‌های این اتاق برای همه حذف شود؟',
     'sys.historyCleared': 'سازندهٔ اتاق تاریخچهٔ گفتگو را پاک کرد',
     'err.owner_only_clear': 'فقط سازندهٔ اتاق می‌تواند تاریخچه را پاک کند',
+
+    'ios.title': 'تمام‌صفحه در آیفون',
+    'ios.text':
+      'سافاری در آیفون اجازه نمی‌دهد وب‌سایت‌ها تمام‌صفحه شوند. PushToWatch را به صفحهٔ اصلی اضافه کنید تا بدون نوارهای مرورگر و با گفتگو روی فیلم باز شود.',
+    'ios.step1': 'در نوار سافاری روی «اشتراک‌گذاری» بزنید',
+    'ios.step2': '«افزودن به صفحهٔ اصلی» را انتخاب کنید',
+    'ios.note': 'برنامهٔ صفحهٔ اصلی حافظهٔ جداگانه دارد، پس باید یک بار دیگر آنجا وارد شوید.',
+    'ios.native': 'ویدیو تمام‌صفحه (بدون گفتگو)',
+    'ios.keep': 'با گفتگو بماند',
   },
 
   ar: {
@@ -614,6 +641,15 @@ const dict = {
     'chat.clearConfirm': 'حذف جميع رسائل هذه الغرفة لدى الجميع؟',
     'sys.historyCleared': 'مسح منشئ الغرفة سجل الدردشة',
     'err.owner_only_clear': 'منشئ الغرفة فقط يمكنه مسح السجل',
+
+    'ios.title': 'ملء الشاشة على iPhone',
+    'ios.text':
+      'لا يسمح Safari على iPhone للمواقع بالعرض على كامل الشاشة. أضِف PushToWatch إلى الشاشة الرئيسية ليفتح دون أشرطة المتصفح، مع الدردشة فوق الفيلم.',
+    'ios.step1': 'اضغط «مشاركة» في شريط Safari',
+    'ios.step2': 'اختر «إضافة إلى الشاشة الرئيسية»',
+    'ios.note': 'لتطبيق الشاشة الرئيسية تخزين منفصل، لذا ستحتاج إلى تسجيل الدخول فيه مرة أخرى.',
+    'ios.native': 'الفيديو على كامل الشاشة (بدون دردشة)',
+    'ios.keep': 'الإبقاء على الدردشة',
   },
 };
 
