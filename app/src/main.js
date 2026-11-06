@@ -9,7 +9,8 @@ import { Chat, avatarHue, initials } from './chat.js';
 import { EmojiPicker } from './emoji.js';
 import { icon, hydrateIcons } from './icons.js';
 import { parseSourceInput, streamUrl } from './source.js';
-import { applyI18n, bindLangSelect, onLangChange, t } from './i18n.js';
+import { applyI18n, onLangChange, t } from './i18n.js';
+import { mountLangPicker } from './lang-picker.js';
 
 const IN_APP = isTauri();
 // Public web address of the client, used for shareable links (optional in the apps).
@@ -975,7 +976,7 @@ chatInput.addEventListener('blur', wake);
 
 document.addEventListener('keydown', (e) => {
   if (room.classList.contains('hidden') || dialog.open || inviteDialog.open) return;
-  const typing = e.target.closest('input, textarea, select');
+  const typing = e.target.closest('input, textarea, select, .lang-picker');
 
   if (e.key === 'Escape') {
     if (picker.isOpen) return picker.close();
@@ -1008,8 +1009,8 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- Language ----------
 
-bindLangSelect($('lang-lobby'));
-bindLangSelect($('lang-room'));
+mountLangPicker($('lang-lobby'));
+mountLangPicker($('lang-room'));
 onLangChange(() => {
   // Static markup is re-translated by applyI18n(); refresh what code renders.
   if (step === 'choice') renderGreeting();

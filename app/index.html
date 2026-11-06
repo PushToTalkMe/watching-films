@@ -13,10 +13,7 @@
     <section id="lobby" class="lobby">
       <div class="lobby-glow" aria-hidden="true"></div>
       <div class="lobby-card">
-        <label class="lang-picker lobby-lang">
-          <i data-icon="globe" data-size="15"></i>
-          <select id="lang-lobby" data-i18n-aria="lang.label"></select>
-        </label>
+        <div class="lang-picker lobby-lang" id="lang-lobby"></div>
 
         <div class="lobby-brand">
           <div class="logo" aria-hidden="true"><i data-icon="popcorn" data-size="26"></i></div>
@@ -111,10 +108,7 @@
         <span id="conn" class="conn" role="status" aria-live="polite"><span class="conn-dot"></span><span class="conn-text"></span></span>
         <div class="spacer"></div>
         <div id="avatars" class="avatars" data-i18n-aria="room.members"></div>
-        <label class="lang-picker room-lang">
-          <i data-icon="globe" data-size="15"></i>
-          <select id="lang-room" data-i18n-aria="lang.label"></select>
-        </label>
+        <div class="lang-picker room-lang" id="lang-room"></div>
         <button id="invite-btn" class="btn btn-secondary btn-sm owner-only" type="button">
           <i data-icon="userPlus" data-size="17"></i><span class="hide-sm" data-i18n="room.invite"></span>
         </button>

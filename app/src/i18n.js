@@ -663,18 +663,3 @@ export function setLang(next) {
 export function onLangChange(fn) {
   listeners.add(fn);
 }
-
-/** Fills a <select> with the languages and keeps it in sync. */
-export function bindLangSelect(select) {
-  select.replaceChildren(
-    ...Object.entries(LANGUAGES).map(([code, { label }]) => {
-      const o = document.createElement('option');
-      o.value = code;
-      o.textContent = label;
-      return o;
-    }),
-  );
-  select.value = lang;
-  select.addEventListener('change', () => setLang(select.value));
-  onLangChange((l) => (select.value = l));
-}
