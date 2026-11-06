@@ -204,8 +204,16 @@ const pb = await b.next('playback');
 await a.next('playback');
 assert(pb.playback.playing && pb.playback.pos === 10 && pb.by === aliceId, 'play broadcast');
 
-b.send('control', { action: Action.PAUSE, pos: 1 });
-assert((await b.next('error')).code === 'owner_only_control', 'guest cannot pause/seek');
+b.send('control', { action: Action.PAUSE, pos: 12 });
+const gp = await a.next('playback');
+await b.next('playback');
+assert(!gp.playback.playing && gp.playback.pos === 12 && gp.by === bobId, 'guest can pause for everyone');
+b.send('control', { action: Action.PLAY, pos: 12 });
+const gr = await a.next('playback');
+await b.next('playback');
+assert(gr.playback.playing && gr.by === bobId, 'guest can resume for everyone');
+b.send('control', { action: Action.SEEK, pos: 100 });
+assert((await b.next('error')).code === 'owner_only_control', 'guest cannot seek');
 
 a.send('control', { action: Action.SEEK, pos: 42.5 });
 const sk = await b.next('playback');

@@ -961,9 +961,6 @@ button {
   display: none !important;
 }
 
-.room:not(.is-owner) .player video {
-  cursor: default;
-}
 
 .seek:disabled {
   cursor: default;
@@ -1775,6 +1772,91 @@ input[type='range']:focus {
   margin: -6px 0 0;
   color: var(--text-3);
   font-size: 13px;
+}
+
+/* Movies stored on the server, in the "Choose a movie" dialog */
+.server-files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.file-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-2);
+  text-align: start;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.file-item:hover {
+  background: rgb(255 255 255 / 0.05);
+  color: var(--text);
+}
+
+.file-item[aria-selected='true'] {
+  border-color: rgb(139 92 246 / 0.6);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.file-item .ico {
+  color: var(--accent-hover);
+}
+
+.file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  direction: ltr;
+}
+
+.file-size {
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.files-empty {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .file-item {
+    min-height: 48px;
+  }
 }
 
 .ios-steps {

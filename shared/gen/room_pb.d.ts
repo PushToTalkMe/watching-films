@@ -210,6 +210,18 @@ export declare type ClientMessage = Message<"wf.ClientMessage"> & {
      */
     value: ClearHistory;
     case: "clearHistory";
+  } | {
+    /**
+     * @generated from field: wf.ListFiles list_files = 10;
+     */
+    value: ListFiles;
+    case: "listFiles";
+  } | {
+    /**
+     * @generated from field: wf.SignFile sign_file = 11;
+     */
+    value: SignFile;
+    case: "signFile";
   } | { case: undefined; value?: undefined };
 };
 
@@ -232,6 +244,39 @@ export declare type ClearHistory = Message<"wf.ClearHistory"> & {
  * Use `create(ClearHistorySchema)` to create a new message.
  */
 export declare const ClearHistorySchema: GenMessage<ClearHistory>;
+
+/**
+ * Movies stored on the server (FILES_DIR), served by nginx via signed, expiring links.
+ * Room creator asks for the list of files to choose from.
+ *
+ * @generated from message wf.ListFiles
+ */
+export declare type ListFiles = Message<"wf.ListFiles"> & {
+};
+
+/**
+ * Describes the message wf.ListFiles.
+ * Use `create(ListFilesSchema)` to create a new message.
+ */
+export declare const ListFilesSchema: GenMessage<ListFiles>;
+
+/**
+ * A room member asks for a playable (signed) link to a server file.
+ *
+ * @generated from message wf.SignFile
+ */
+export declare type SignFile = Message<"wf.SignFile"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message wf.SignFile.
+ * Use `create(SignFileSchema)` to create a new message.
+ */
+export declare const SignFileSchema: GenMessage<SignFile>;
 
 /**
  * Access check, required before Join when the server has ACCESS_PASSWORD set.
@@ -497,6 +542,18 @@ export declare type ServerMessage = Message<"wf.ServerMessage"> & {
      */
     value: HistoryCleared;
     case: "historyCleared";
+  } | {
+    /**
+     * @generated from field: wf.FileList files = 12;
+     */
+    value: FileList;
+    case: "files";
+  } | {
+    /**
+     * @generated from field: wf.FileSigned file_signed = 13;
+     */
+    value: FileSigned;
+    case: "fileSigned";
   } | { case: undefined; value?: undefined };
 };
 
@@ -523,6 +580,96 @@ export declare type HistoryCleared = Message<"wf.HistoryCleared"> & {
  * Use `create(HistoryClearedSchema)` to create a new message.
  */
 export declare const HistoryClearedSchema: GenMessage<HistoryCleared>;
+
+/**
+ * @generated from message wf.ServerFile
+ */
+export declare type ServerFile = Message<"wf.ServerFile"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * bytes
+   *
+   * @generated from field: double size = 2;
+   */
+  size: number;
+
+  /**
+   * ms since epoch
+   *
+   * @generated from field: double mtime = 3;
+   */
+  mtime: number;
+};
+
+/**
+ * Describes the message wf.ServerFile.
+ * Use `create(ServerFileSchema)` to create a new message.
+ */
+export declare const ServerFileSchema: GenMessage<ServerFile>;
+
+/**
+ * @generated from message wf.FileList
+ */
+export declare type FileList = Message<"wf.FileList"> & {
+  /**
+   * false when the server has no FILES_* settings
+   *
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from field: repeated wf.ServerFile files = 2;
+   */
+  files: ServerFile[];
+};
+
+/**
+ * Describes the message wf.FileList.
+ * Use `create(FileListSchema)` to create a new message.
+ */
+export declare const FileListSchema: GenMessage<FileList>;
+
+/**
+ * @generated from message wf.FileSigned
+ */
+export declare type FileSigned = Message<"wf.FileSigned"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * signed link, valid until `expires`
+   *
+   * @generated from field: string url = 2;
+   */
+  url: string;
+
+  /**
+   * ms since epoch
+   *
+   * @generated from field: double expires = 3;
+   */
+  expires: number;
+
+  /**
+   * error code when the link can't be issued
+   *
+   * @generated from field: string error = 4;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message wf.FileSigned.
+ * Use `create(FileSignedSchema)` to create a new message.
+ */
+export declare const FileSignedSchema: GenMessage<FileSigned>;
 
 /**
  * @generated from message wf.AuthResult

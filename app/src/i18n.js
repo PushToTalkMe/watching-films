@@ -170,6 +170,15 @@ const dict = {
     'ios.note': 'The Home Screen app has its own storage, so you’ll sign in there once more.',
     'ios.native': 'Video full screen (no chat)',
     'ios.keep': 'Keep the chat',
+
+    'source.serverFiles': 'Movies on the server',
+    'source.noFiles': 'No movies on the server yet',
+    'source.file_not_found': 'This movie file isn’t on the server anymore',
+    'source.files_disabled': 'Movies on the server are turned off',
+    'source.timeout': 'The server didn’t answer, try again',
+
+    'sys.paused': '{name} paused',
+    'sys.resumed': '{name} resumed',
   },
 
   ru: {
@@ -330,6 +339,15 @@ const dict = {
     'ios.note': 'У приложения на экране «Домой» своё хранилище, поэтому войти там придётся ещё раз.',
     'ios.native': 'Видео на весь экран (без чата)',
     'ios.keep': 'Оставить с чатом',
+
+    'source.serverFiles': 'Фильмы на сервере',
+    'source.noFiles': 'На сервере пока нет фильмов',
+    'source.file_not_found': 'Этого файла больше нет на сервере',
+    'source.files_disabled': 'Фильмы на сервере выключены',
+    'source.timeout': 'Сервер не ответил, попробуйте ещё раз',
+
+    'sys.paused': '{name} поставил(а) на паузу',
+    'sys.resumed': '{name} продолжил(а) просмотр',
   },
 
   fa: {
@@ -490,6 +508,15 @@ const dict = {
     'ios.note': 'برنامهٔ صفحهٔ اصلی حافظهٔ جداگانه دارد، پس باید یک بار دیگر آنجا وارد شوید.',
     'ios.native': 'ویدیو تمام‌صفحه (بدون گفتگو)',
     'ios.keep': 'با گفتگو بماند',
+
+    'source.serverFiles': 'فیلم‌های روی سرور',
+    'source.noFiles': 'هنوز فیلمی روی سرور نیست',
+    'source.file_not_found': 'این فایل دیگر روی سرور نیست',
+    'source.files_disabled': 'فیلم‌های روی سرور غیرفعال است',
+    'source.timeout': 'سرور پاسخ نداد، دوباره تلاش کنید',
+
+    'sys.paused': '{name} پخش را متوقف کرد',
+    'sys.resumed': '{name} پخش را ادامه داد',
   },
 
   ar: {
@@ -650,6 +677,15 @@ const dict = {
     'ios.note': 'لتطبيق الشاشة الرئيسية تخزين منفصل، لذا ستحتاج إلى تسجيل الدخول فيه مرة أخرى.',
     'ios.native': 'الفيديو على كامل الشاشة (بدون دردشة)',
     'ios.keep': 'الإبقاء على الدردشة',
+
+    'source.serverFiles': 'أفلام على الخادم',
+    'source.noFiles': 'لا توجد أفلام على الخادم بعد',
+    'source.file_not_found': 'لم يعد هذا الملف موجودًا على الخادم',
+    'source.files_disabled': 'الأفلام على الخادم معطّلة',
+    'source.timeout': 'لم يستجب الخادم، حاول مرة أخرى',
+
+    'sys.paused': 'أوقف {name} التشغيل مؤقتًا',
+    'sys.resumed': 'استأنف {name} التشغيل',
   },
 };
 

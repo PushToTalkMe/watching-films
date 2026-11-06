@@ -516,9 +516,48 @@ async function viewPlayback(pb) {
     sourceCache.set(cacheKey, movie);
   }
   if (movie.error) return { ...view, error: movie.error };
+  if (movie.file) {
+    // A movie stored on our server: play it through a signed, expiring nginx link.
+    const s = await signedFileUrl(movie.file);
+    return { ...view, file: movie.file, src: s.url || '', title: movie.title || '', error: s.error && `source.${s.error}` };
+  }
   const s = streamUrl(movie.url, apiKey);
   return { ...view, src: s.src || '', title: movie.title || '', error: s.error };
 }
+
+// ---------- Movies stored on the server: signed links ----------
+
+// A cached link is reused while more than 10 % of its lifetime is left (2.4 h of 24 h): a new
+// link means a new src, i.e. the video reloads. nginx checks the signature only when a request
+// starts, so a download already running isn't cut off when the link expires; if a later request
+// is refused, the video "error" handler fetches a fresh link and playback continues.
+const SIGN_TIMEOUT_MS = 10_000;
+const signedFiles = new Map(); // file name -> { url, expires, lifetime }
+const pendingSigns = new Map(); // file name -> [resolve]
+
+function settleSign(name, result) {
+  const waiting = pendingSigns.get(name);
+  if (!waiting) return;
+  pendingSigns.delete(name);
+  if (result.url) signedFiles.set(name, { ...result, lifetime: result.expires - Date.now() });
+  for (const resolve of waiting) resolve(result);
+}
+
+/** Signed link for a server file: { url, expires } or { error }. */
+function signedFileUrl(name, { fresh = false } = {}) {
+  const cached = signedFiles.get(name);
+  const left = cached ? cached.expires - Date.now() : 0;
+  if (!fresh && cached && left > Math.max(10_000, cached.lifetime * 0.1)) return Promise.resolve(cached);
+  return new Promise((resolve) => {
+    if (pendingSigns.has(name)) return pendingSigns.get(name).push(resolve);
+    pendingSigns.set(name, [resolve]);
+    net.send('signFile', { name });
+    setTimeout(() => settleSign(name, { error: 'timeout' }), SIGN_TIMEOUT_MS);
+  });
+}
+
+/** "my_movie.2024.mp4" → "my movie 2024" */
+const fileTitle = (name) => name.replace(/\.[^.]+$/, '').replace(/[._-]+/g, ' ').trim();
 
 const chat = new Chat({
   list: $('messages'),
@@ -574,6 +613,11 @@ async function handle({ case: kind, value }) {
         else chat.notice('sys.started', { name: nameOf(value.by) });
         if (pb.error) toast(t(pb.error));
       }
+      // A guest paused / resumed for everyone: say who. (The creator's own pauses, including
+      // the automatic ones while their video loads, need no notice.)
+      const byGuest = value.by !== myId && !lastUsers.some((u) => u.id === value.by && u.owner);
+      if (byGuest && value.action === Action.PAUSE) chat.notice('sys.paused', { name: nameOf(value.by) });
+      if (byGuest && value.action === Action.PLAY) chat.notice('sys.resumed', { name: nameOf(value.by) });
       break;
     }
     case 'historyCleared':
@@ -582,6 +626,9 @@ async function handle({ case: kind, value }) {
       break;
     case 'invite':
       if (inviteDialog.open) showInvite(value);
+      break;
+    case 'files':
+      renderServerFiles(value);
       break;
     case 'error':
       toast(t(`err.${value.code}`));
@@ -592,6 +639,11 @@ async function handle({ case: kind, value }) {
 // Decryption is async: process messages strictly in arrival order.
 let queue = Promise.resolve();
 net.addEventListener('message', ({ detail }) => {
+  // Signed links are awaited by messages inside the queue: deliver them right away.
+  if (detail.case === 'fileSigned') {
+    const { name, url, expires, error } = detail.value;
+    return settleSign(name, error ? { error } : { url, expires });
+  }
   queue = queue.then(() => handle(detail)).catch((err) => console.error(err));
 });
 
@@ -610,7 +662,9 @@ async function updateWakeLock() {
 }
 document.addEventListener('visibilitychange', updateWakeLock);
 
+let lastPlayback = null; // last room playback view (knows whether the movie is a server file)
 function onPlayback(pb) {
+  lastPlayback = pb;
   player.apply(pb);
   onPlaybackUi(pb);
 }
@@ -706,13 +760,63 @@ document.addEventListener('pointerdown', (e) => {
 // ---------- Source dialog ----------
 
 const dialog = $('source-dialog');
+let pickedFile = ''; // a movie from the server list, chosen in the dialog
+
+function pickFile(name) {
+  pickedFile = name;
+  for (const b of $('file-list').querySelectorAll('.file-item')) b.setAttribute('aria-selected', String(b.dataset.name === name));
+  if (name) $('source').value = '';
+}
+
+const fmtSize = (bytes) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
+
+function renderServerFiles({ enabled, files }) {
+  $('server-files').classList.toggle('hidden', !enabled);
+  $('files-empty').classList.toggle('hidden', files.length > 0);
+  $('file-list').replaceChildren(
+    ...files.map((f) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'file-item';
+      b.dataset.name = f.name;
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', 'false');
+      b.innerHTML = icon('film', 18);
+      const name = document.createElement('span');
+      name.className = 'file-name';
+      name.textContent = f.name;
+      const size = document.createElement('span');
+      size.className = 'file-size';
+      size.textContent = fmtSize(f.size);
+      b.append(name, size);
+      return b;
+    }),
+  );
+}
+
+$('file-list').addEventListener('click', (e) => {
+  const b = e.target.closest('.file-item');
+  if (b) pickFile(b.dataset.name);
+});
+$('file-list').addEventListener('dblclick', (e) => {
+  const b = e.target.closest('.file-item');
+  if (b) {
+    pickFile(b.dataset.name);
+    dialog.close('ok');
+  }
+});
+
 const openSource = () => {
   $('source').value = '';
+  pickFile('');
+  $('server-files').classList.add('hidden');
+  net.send('listFiles', {});
   dialog.showModal();
   $('source').focus();
 };
 $('change-source').onclick = openSource;
 $('placeholder-btn').onclick = openSource;
+$('source').addEventListener('input', () => pickedFile && pickFile(''));
 // Enter in the field submits as "ok" (the first button in the form is the close button).
 $('source').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
@@ -721,8 +825,13 @@ $('source').addEventListener('keydown', (e) => {
   }
 });
 dialog.addEventListener('close', async () => {
+  if (dialog.returnValue !== 'ok' || !keys) return;
+  if (pickedFile) {
+    const movie = { file: pickedFile, title: fileTitle(pickedFile) };
+    return net.send('source', { source: await keys.encryptJson('source', movie) });
+  }
   const input = $('source').value.trim();
-  if (dialog.returnValue !== 'ok' || !input || !keys) return;
+  if (!input) return;
   const movie = parseSourceInput(input);
   if (movie.error) return toast(t(movie.error));
   const playable = streamUrl(movie.url, apiKey);
@@ -733,8 +842,9 @@ dialog.addEventListener('click', (e) => e.target === dialog && dialog.close('can
 
 // ---------- Player controls (actions go through the server, the player follows room state) ----------
 
+// Everyone may pause / resume for the whole room; seeking stays with the creator.
 function togglePlay() {
-  if (!player.pb.src || !isOwner) return;
+  if (!player.pb.src) return;
   stopWaitingForOwner(); // an explicit play/pause overrides the automatic wait
   net.send('control', { action: player.pb.playing ? Action.PAUSE : Action.PLAY, pos: player.expected() });
 }
@@ -845,9 +955,19 @@ video.addEventListener('timeupdate', () => {
 video.addEventListener('waiting', () => $('buffering').classList.remove('hidden'));
 video.addEventListener('playing', () => $('buffering').classList.add('hidden'));
 video.addEventListener('canplay', () => $('buffering').classList.add('hidden'));
-video.addEventListener('error', () => {
+// A server movie's signed link may expire mid-film: get a fresh one once and carry on.
+let relinkedFile = '';
+video.addEventListener('playing', () => (relinkedFile = ''));
+video.addEventListener('error', async () => {
   $('buffering').classList.add('hidden');
-  if (player.pb.src) toast(t('player.videoError'));
+  if (!player.pb.src) return;
+  const file = lastPlayback?.file;
+  if (file && relinkedFile !== file) {
+    relinkedFile = file;
+    const s = await signedFileUrl(file, { fresh: true });
+    if (s.url && lastPlayback?.file === file) return player.apply({ ...player.pb, src: s.url });
+  }
+  toast(t('player.videoError'));
 });
 
 const volume = $('volume');

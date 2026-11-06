@@ -151,7 +151,7 @@
                 <input id="seek" class="seek" type="range" min="0" max="1000" value="0" step="1" data-i18n-aria="player.seek" />
               </div>
               <div class="controls-row">
-                <button id="play" class="ctrl-btn owner-only" type="button"><i data-icon="play" data-size="22"></i></button>
+                <button id="play" class="ctrl-btn" type="button"><i data-icon="play" data-size="22"></i></button>
                 <div class="volume">
                   <button id="mute" class="ctrl-btn" type="button"><i data-icon="volume" data-size="20"></i></button>
                   <input id="volume" class="volume-range" type="range" min="0" max="1" step="0.05" value="1" data-i18n-aria="player.volume" />
@@ -196,6 +196,11 @@
         <div class="dialog-head">
           <h2 data-i18n="source.title"></h2>
           <button class="icon-btn" value="cancel" formnovalidate data-i18n-aria="common.close"><i data-icon="close" data-size="18"></i></button>
+        </div>
+        <div class="server-files hidden" id="server-files">
+          <span class="field-label" data-i18n="source.serverFiles"></span>
+          <div class="file-list" id="file-list" role="listbox" data-i18n-aria="source.serverFiles"></div>
+          <p class="files-empty hidden" id="files-empty" data-i18n="source.noFiles"></p>
         </div>
         <label class="field">
           <span data-i18n="source.label"></span>

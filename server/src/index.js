@@ -1,5 +1,7 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { readdir, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import { Action, SystemNotice_Kind, decodeClient, encodeServer } from 'shared';
 
 // uWebSockets.js v20.71.0 ships a broken ESM wrapper (imports a missing ./index.js),
@@ -10,6 +12,43 @@ const PORT = Number(process.env.PORT) || 3001;
 // Interface to listen on. Behind a reverse proxy use 127.0.0.1; empty = all interfaces.
 const HOST = process.env.HOST || '';
 const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || '';
+
+// ---------- Movies stored on the server ----------
+// Files live in FILES_DIR and are served by nginx at FILES_BASE_URL, only with a valid
+// signature (ngx_http_secure_link_module, `secure_link_md5 "$secure_link_expires$uri SECRET"`).
+// The server only lists files and signs links; the bytes go from nginx straight to viewers.
+const FILES_DIR = process.env.FILES_DIR || '';
+const FILES_BASE_URL = (process.env.FILES_BASE_URL || '').replace(/\/?$/, '/');
+const FILES_SECRET = process.env.FILES_SECRET || '';
+const FILES_LINK_TTL_S = (Number(process.env.FILES_LINK_TTL_H) || 24) * 3600;
+const FILES_ENABLED = !!(FILES_DIR && process.env.FILES_BASE_URL && FILES_SECRET);
+// Plain names only: no paths, no characters that need URL encoding (the signature covers the raw URI).
+const FILE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}\.(mp4|m4v|mov|webm)$/i;
+const MAX_LISTED_FILES = 500;
+
+async function listServerFiles() {
+  const entries = await readdir(FILES_DIR, { withFileTypes: true });
+  const files = [];
+  for (const e of entries) {
+    if (!e.isFile() || !FILE_NAME_RE.test(e.name)) continue;
+    const s = await stat(path.join(FILES_DIR, e.name));
+    files.push({ name: e.name, size: s.size, mtime: s.mtimeMs });
+  }
+  return files.sort((a, b) => b.mtime - a.mtime).slice(0, MAX_LISTED_FILES);
+}
+
+async function signServerFile(name) {
+  if (!FILE_NAME_RE.test(name)) return { error: 'file_not_found' };
+  try {
+    if (!(await stat(path.join(FILES_DIR, name))).isFile()) return { error: 'file_not_found' };
+  } catch {
+    return { error: 'file_not_found' };
+  }
+  const expires = Math.floor(Date.now() / 1000) + FILES_LINK_TTL_S;
+  const uri = new URL(FILES_BASE_URL).pathname + name;
+  const sig = createHash('md5').update(`${expires}${uri} ${FILES_SECRET}`).digest('base64url');
+  return { url: `${FILES_BASE_URL}${name}?e=${expires}&s=${sig}`, expires: expires * 1000 };
+}
 // App-wide access password. Empty = no password (development).
 const ACCESS_PASSWORD = process.env.ACCESS_PASSWORD || '';
 // Where the real client IP comes from (used by the password brute-force limit):
@@ -334,6 +373,26 @@ function handleMessage(ws, msg) {
       return;
     }
 
+    case 'listFiles': {
+      if (!data.owner) return send(ws, 'error', { code: 'owner_only_source' });
+      if (!FILES_ENABLED) return send(ws, 'files', { enabled: false, files: [] });
+      listServerFiles()
+        .then((files) => data.ws && send(ws, 'files', { enabled: true, files }))
+        .catch((err) => {
+          console.error('[files] cannot list FILES_DIR:', err.message);
+          if (data.ws) send(ws, 'files', { enabled: true, files: [] });
+        });
+      return;
+    }
+
+    case 'signFile': {
+      // Any member of the room may get a link: everyone needs one to watch.
+      const { name } = msg.value;
+      if (!FILES_ENABLED) return send(ws, 'fileSigned', { name, error: 'files_disabled' });
+      signServerFile(name).then((r) => data.ws && send(ws, 'fileSigned', { name, ...r }));
+      return;
+    }
+
     case 'clearHistory': {
       if (!data.owner) return send(ws, 'error', { code: 'owner_only_clear' });
       room.history = [];
@@ -357,9 +416,10 @@ function handleMessage(ws, msg) {
     }
 
     case 'control': {
-      if (!data.owner) return send(ws, 'error', { code: 'owner_only_control' });
       const { action, pos } = msg.value;
       if (action !== Action.PLAY && action !== Action.PAUSE && action !== Action.SEEK) return;
+      // Anyone may pause / resume for everyone; seeking stays with the room creator.
+      if (action === Action.SEEK && !data.owner) return send(ws, 'error', { code: 'owner_only_control' });
       const pb = room.playback;
       if (!pb.source.length) return;
       const now = Date.now();
@@ -449,6 +509,11 @@ const onListen = (token) => {
   console.log(`Server: http://${HOST || 'localhost'}:${PORT}  (ws: /ws, uWebSockets.js + protobuf, E2E content)`);
   if (!GOOGLE_API_KEY) console.log('GOOGLE_API_KEY не задан — ссылки Drive работать не будут, прямые ссылки на mp4 работают.');
   if (!ACCESS_PASSWORD) console.log('ACCESS_PASSWORD не задан — вход без пароля (только для разработки).');
+  console.log(
+    FILES_ENABLED
+      ? `Фильмы с сервера: ${FILES_DIR} → ${FILES_BASE_URL} (ссылки на ${FILES_LINK_TTL_S / 3600} ч)`
+      : 'Фильмы с сервера выключены (нужны FILES_DIR, FILES_BASE_URL, FILES_SECRET).',
+  );
 };
 
 if (HOST) app.listen(HOST, PORT, onListen);

@@ -18,7 +18,8 @@
   открытые команды плеера (пуск/пауза/позиция). Код передаётся в `#` ссылки и на сервер
   не попадает.
 - **Создатель комнаты** (секрет владельца хранится на его устройстве) — единственный, кто выбирает
-  фильм и управляет воспроизведением. Проверяет сервер.
+  фильм, перематывает, приглашает и очищает чат. Поставить на паузу и продолжить может любой
+  участник — для всех. Проверяет сервер.
 - **Одноразовые приглашения**: создатель жмёт «Пригласить» → ссылка `…/#<код>.<токен>`. Она пускает
   без пароля доступа, только в эту комнату, срабатывает один раз и истекает через 24 часа.
   В приложениях (без `VITE_PUBLIC_URL`) приглашение вставляется на экране пароля:
@@ -275,6 +276,24 @@ server {
     }
 
     location = /health { proxy_pass http://127.0.0.1:3001; }
+
+    # --- Фильмы на сервере (см. раздел «Фильмы на сервере») ---
+    location /films/ {
+        alias /srv/pushtowatch/films/;
+        # Только по ссылке, подписанной сервером PushToWatch и ещё не истёкшей.
+        secure_link $arg_s,$arg_e;
+        secure_link_md5 "$secure_link_expires$uri ЗНАЧЕНИЕ_FILES_SECRET";
+        if ($secure_link = "")  { return 403; }
+        if ($secure_link = "0") { return 410; }
+
+        types { video/mp4 mp4 m4v; video/quicktime mov; video/webm webm; }
+        default_type application/octet-stream;
+        sendfile on;
+        tcp_nopush on;
+        sendfile_max_chunk 1m;
+        add_header Cache-Control "private, no-store" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    }
 }
 ```
 
@@ -434,6 +453,66 @@ $env:VITE_WS_URL = "wss://pushtowatch.online/ws"
 $env:VITE_PUBLIC_URL = "https://pushtowatch.online/"
 npm run build:android   # или build:desktop
 ```
+
+## Фильмы на сервере
+
+Вместо Google Drive (у которого есть лимит скачиваний на файл) фильмы можно хранить на своём
+сервере. nginx отдаёт их напрямую, с перемоткой, но только по ссылкам, которые подписывает сервер
+PushToWatch для вошедших участников комнаты. Ссылка действует `FILES_LINK_TTL_H` часов (24 по
+умолчанию) и открывает только свой файл.
+
+**1. Папка** (вне папки сайта):
+
+```sh
+sudo mkdir -p /srv/pushtowatch/films
+sudo chown pushtowatch:www-data /srv/pushtowatch/films
+sudo chmod 2775 /srv/pushtowatch/films      # новые файлы получают группу www-data
+sudo usermod -aG www-data $USER              # чтобы ваш SSH-пользователь мог загружать файлы (перелогиньтесь)
+```
+
+**2. Загрузка фильмов** — по SFTP (WinSCP, FileZilla) в `/srv/pushtowatch/films/` или:
+
+```sh
+scp film-01.mp4 user@сервер:/srv/pushtowatch/films/
+```
+
+Права: файлы должны читать nginx (`www-data`) и сервер (`pushtowatch`). Если что-то не видно в списке:
+`sudo chown -R pushtowatch:www-data /srv/pushtowatch/films && sudo chmod -R g+rX /srv/pushtowatch/films`.
+
+Имена файлов — только латиница, цифры, `.` `_` `-` и расширение `.mp4`/`.m4v`/`.mov`/`.webm`
+(например `film-01.mp4`). Файлы с другими именами в списке не показываются. Сервер видит только
+имя файла; название, которое видят участники, шифруется — можно называть файлы нейтрально.
+
+**3. `server/.env`:**
+
+```
+FILES_DIR=/srv/pushtowatch/films
+FILES_BASE_URL=https://pushtowatch.online/films/
+FILES_SECRET=…                 # openssl rand -hex 32
+FILES_LINK_TTL_H=24
+```
+
+**4. nginx:** блок `location /films/` из конфига варианта А, с тем же `FILES_SECRET` в
+`secure_link_md5`. Модуль `secure_link` есть в стандартном nginx Ubuntu; проверить:
+`nginx -V 2>&1 | grep -o with-http_secure_link_module`. После правки — две отдельные команды:
+
+```sh
+sudo nginx -t && sudo systemctl reload nginx
+sudo -u pushtowatch -H pm2 restart pushtowatch
+```
+
+В логе сервера (`sudo -u pushtowatch -H pm2 logs pushtowatch --lines 20`) должна появиться строка
+«Фильмы с сервера: …».
+
+**5. Проверка:** создатель комнаты → «Выбрать фильм» → список «Фильмы на сервере». Открытие файла
+без подписи (`https://pushtowatch.online/films/film-01.mp4`) должно давать 403.
+
+> **С Cloudflare (вариант Б) так раздавать видео нельзя:** условия бесплатного Cloudflare запрещают
+> отдавать через их CDN видео и крупные файлы (для этого у них платный Stream/R2), а тяжёлый трафик
+> через туннель могут ограничить. Для фильмов с сервера используйте вариант А (напрямую через nginx).
+
+Трафик: около 4–8 Мбит/с на каждого зрителя; для пары человек это немного, но проверьте лимиты
+трафика у хостинга. Место на диске: 2–5 ГБ на фильм.
 
 ## Требования к видео
 

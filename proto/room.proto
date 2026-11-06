@@ -59,11 +59,22 @@ message ClientMessage {
     Auth auth = 7;
     CreateInvite create_invite = 8;
     ClearHistory clear_history = 9;
+    ListFiles list_files = 10;
+    SignFile sign_file = 11;
   }
 }
 
 // Room creator deletes the chat history on the server for everyone.
 message ClearHistory {}
+
+// Movies stored on the server (FILES_DIR), served by nginx via signed, expiring links.
+// Room creator asks for the list of files to choose from.
+message ListFiles {}
+
+// A room member asks for a playable (signed) link to a server file.
+message SignFile {
+  string name = 1;
+}
 
 // Access check, required before Join when the server has ACCESS_PASSWORD set.
 // Send the password once; afterwards the token returned in AuthResult.
@@ -128,11 +139,31 @@ message ServerMessage {
     AuthResult auth = 9;
     InviteCreated invite = 10;
     HistoryCleared history_cleared = 11;
+    FileList files = 12;
+    FileSigned file_signed = 13;
   }
 }
 
 message HistoryCleared {
   string by = 1; // user id
+}
+
+message ServerFile {
+  string name = 1;
+  double size = 2; // bytes
+  double mtime = 3; // ms since epoch
+}
+
+message FileList {
+  bool enabled = 1; // false when the server has no FILES_* settings
+  repeated ServerFile files = 2;
+}
+
+message FileSigned {
+  string name = 1;
+  string url = 2; // signed link, valid until `expires`
+  double expires = 3; // ms since epoch
+  string error = 4; // error code when the link can't be issued
 }
 
 message AuthResult {

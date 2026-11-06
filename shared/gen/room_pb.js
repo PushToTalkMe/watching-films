@@ -8,7 +8,7 @@ import { enumDesc, fileDesc, messageDesc, tsEnum } from "@bufbuild/protobuf/code
  * Describes the file room.proto.
  */
 export const file_room = /*@__PURE__*/
-  fileDesc("Cgpyb29tLnByb3RvEgJ3ZiIvCgRVc2VyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAwSDQoFb3duZXIYAyABKAgiRAoIUGxheWJhY2sSDgoGc291cmNlGAEgASgMEg8KB3BsYXlpbmcYAiABKAgSCwoDcG9zGAMgASgBEgoKAmF0GAQgASgBImIKC0NoYXRNZXNzYWdlEgoKAmlkGAEgASgJEgwKBGZyb20YAiABKAkSDAoEdGV4dBgDIAEoDBIKCgJ0cxgEIAEoARIfCglyZWFjdGlvbnMYBSADKAsyDC53Zi5SZWFjdGlvbiI4CghSZWFjdGlvbhILCgN0YWcYASABKAkSDQoFZW1vamkYAiABKAwSEAoIdXNlcl9pZHMYAyADKAkitQIKDUNsaWVudE1lc3NhZ2USGAoEcGluZxgBIAEoCzIILndmLlBpbmdIABIYCgRqb2luGAIgASgLMggud2YuSm9pbkgAEhwKBGNoYXQYAyABKAsyDC53Zi5TZW5kQ2hhdEgAEh8KBnNvdXJjZRgEIAEoCzINLndmLlNldFNvdXJjZUgAEh4KB2NvbnRyb2wYBSABKAsyCy53Zi5Db250cm9sSAASGgoFcmVhY3QYBiABKAsyCS53Zi5SZWFjdEgAEhgKBGF1dGgYByABKAsyCC53Zi5BdXRoSAASKQoNY3JlYXRlX2ludml0ZRgIIAEoCzIQLndmLkNyZWF0ZUludml0ZUgAEikKDWNsZWFyX2hpc3RvcnkYCSABKAsyEC53Zi5DbGVhckhpc3RvcnlIAEIFCgNtc2ciDgoMQ2xlYXJIaXN0b3J5IjcKBEF1dGgSEAoIcGFzc3dvcmQYASABKAkSDQoFdG9rZW4YAiABKAkSDgoGaW52aXRlGAMgASgJIg4KDENyZWF0ZUludml0ZSISCgRQaW5nEgoKAmN0GAEgASgBIkoKBEpvaW4SDAoEcm9vbRgBIAEoCRIMCgRuYW1lGAIgASgMEhEKCWNsaWVudF9pZBgDIAEoCRITCgtvd25lcl9wcm9vZhgEIAEoDCIYCghTZW5kQ2hhdBIMCgR0ZXh0GAEgASgMIhsKCVNldFNvdXJjZRIOCgZzb3VyY2UYASABKAwiPwoHQ29udHJvbBIaCgZhY3Rpb24YASABKA4yCi53Zi5BY3Rpb24SEAoDcG9zGAIgASgBSACIAQFCBgoEX3BvcyI3CgVSZWFjdBISCgptZXNzYWdlX2lkGAEgASgJEgsKA3RhZxgCIAEoCRINCgVlbW9qaRgDIAEoDCKYAwoNU2VydmVyTWVzc2FnZRIYCgRwb25nGAEgASgLMggud2YuUG9uZ0gAEhwKBmpvaW5lZBgCIAEoCzIKLndmLkpvaW5lZEgAEh0KBXVzZXJzGAMgASgLMgwud2YuVXNlckxpc3RIABIfCgRjaGF0GAQgASgLMg8ud2YuQ2hhdE1lc3NhZ2VIABIiCgZzeXN0ZW0YBSABKAsyEC53Zi5TeXN0ZW1Ob3RpY2VIABImCghwbGF5YmFjaxgGIAEoCzISLndmLlBsYXliYWNrVXBkYXRlSAASIAoFZXJyb3IYByABKAsyDy53Zi5FcnJvck5vdGljZUgAEiYKCHJlYWN0aW9uGAggASgLMhIud2YuUmVhY3Rpb25VcGRhdGVIABIeCgRhdXRoGAkgASgLMg4ud2YuQXV0aFJlc3VsdEgAEiMKBmludml0ZRgKIAEoCzIRLndmLkludml0ZUNyZWF0ZWRIABItCg9oaXN0b3J5X2NsZWFyZWQYCyABKAsyEi53Zi5IaXN0b3J5Q2xlYXJlZEgAQgUKA21zZyIcCg5IaXN0b3J5Q2xlYXJlZBIKCgJieRgBIAEoCSJWCgpBdXRoUmVzdWx0EgoKAm9rGAEgASgIEg0KBXRva2VuGAIgASgJEhAKCHJlcXVpcmVkGAMgASgIEg0KBWVycm9yGAQgASgJEgwKBHJvb20YBSABKAkiMgoNSW52aXRlQ3JlYXRlZBINCgV0b2tlbhgBIAEoCRISCgpleHBpcmVzX2F0GAIgASgBIh4KBFBvbmcSCgoCY3QYASABKAESCgoCc3QYAiABKAEiqwEKBkpvaW5lZBIVCgN5b3UYASABKAsyCC53Zi5Vc2VyEhcKBXVzZXJzGAIgAygLMggud2YuVXNlchIgCgdoaXN0b3J5GAMgAygLMg8ud2YuQ2hhdE1lc3NhZ2USHgoIcGxheWJhY2sYBCABKAsyDC53Zi5QbGF5YmFjaxIXCgVrbm93bhgFIAMoCzIILndmLlVzZXISFgoOZ29vZ2xlX2FwaV9rZXkYBiABKAkiIwoIVXNlckxpc3QSFwoFdXNlcnMYASADKAsyCC53Zi5Vc2VyIo0BCgxTeXN0ZW1Ob3RpY2USIwoEa2luZBgBIAEoDjIVLndmLlN5c3RlbU5vdGljZS5LaW5kEg8KB3VzZXJfaWQYAiABKAkSCgoCdHMYAyABKAEiOwoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASDQoJS0lORF9KT0lOEAESDgoKS0lORF9MRUFWRRACIlgKDlBsYXliYWNrVXBkYXRlEh4KCHBsYXliYWNrGAEgASgLMgwud2YuUGxheWJhY2sSCgoCYnkYAiABKAkSGgoGYWN0aW9uGAMgASgOMgoud2YuQWN0aW9uIkUKDlJlYWN0aW9uVXBkYXRlEhIKCm1lc3NhZ2VfaWQYASABKAkSHwoJcmVhY3Rpb25zGAIgAygLMgwud2YuUmVhY3Rpb24iGwoLRXJyb3JOb3RpY2USDAoEY29kZRgBIAEoCSpnCgZBY3Rpb24SFgoSQUNUSU9OX1VOU1BFQ0lGSUVEEAASDwoLQUNUSU9OX1BMQVkQARIQCgxBQ1RJT05fUEFVU0UQAhIPCgtBQ1RJT05fU0VFSxADEhEKDUFDVElPTl9TT1VSQ0UQBGIGcHJvdG8z");
+  fileDesc("Cgpyb29tLnByb3RvEgJ3ZiIvCgRVc2VyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAwSDQoFb3duZXIYAyABKAgiRAoIUGxheWJhY2sSDgoGc291cmNlGAEgASgMEg8KB3BsYXlpbmcYAiABKAgSCwoDcG9zGAMgASgBEgoKAmF0GAQgASgBImIKC0NoYXRNZXNzYWdlEgoKAmlkGAEgASgJEgwKBGZyb20YAiABKAkSDAoEdGV4dBgDIAEoDBIKCgJ0cxgEIAEoARIfCglyZWFjdGlvbnMYBSADKAsyDC53Zi5SZWFjdGlvbiI4CghSZWFjdGlvbhILCgN0YWcYASABKAkSDQoFZW1vamkYAiABKAwSEAoIdXNlcl9pZHMYAyADKAki/QIKDUNsaWVudE1lc3NhZ2USGAoEcGluZxgBIAEoCzIILndmLlBpbmdIABIYCgRqb2luGAIgASgLMggud2YuSm9pbkgAEhwKBGNoYXQYAyABKAsyDC53Zi5TZW5kQ2hhdEgAEh8KBnNvdXJjZRgEIAEoCzINLndmLlNldFNvdXJjZUgAEh4KB2NvbnRyb2wYBSABKAsyCy53Zi5Db250cm9sSAASGgoFcmVhY3QYBiABKAsyCS53Zi5SZWFjdEgAEhgKBGF1dGgYByABKAsyCC53Zi5BdXRoSAASKQoNY3JlYXRlX2ludml0ZRgIIAEoCzIQLndmLkNyZWF0ZUludml0ZUgAEikKDWNsZWFyX2hpc3RvcnkYCSABKAsyEC53Zi5DbGVhckhpc3RvcnlIABIjCgpsaXN0X2ZpbGVzGAogASgLMg0ud2YuTGlzdEZpbGVzSAASIQoJc2lnbl9maWxlGAsgASgLMgwud2YuU2lnbkZpbGVIAEIFCgNtc2ciDgoMQ2xlYXJIaXN0b3J5IgsKCUxpc3RGaWxlcyIYCghTaWduRmlsZRIMCgRuYW1lGAEgASgJIjcKBEF1dGgSEAoIcGFzc3dvcmQYASABKAkSDQoFdG9rZW4YAiABKAkSDgoGaW52aXRlGAMgASgJIg4KDENyZWF0ZUludml0ZSISCgRQaW5nEgoKAmN0GAEgASgBIkoKBEpvaW4SDAoEcm9vbRgBIAEoCRIMCgRuYW1lGAIgASgMEhEKCWNsaWVudF9pZBgDIAEoCRITCgtvd25lcl9wcm9vZhgEIAEoDCIYCghTZW5kQ2hhdBIMCgR0ZXh0GAEgASgMIhsKCVNldFNvdXJjZRIOCgZzb3VyY2UYASABKAwiPwoHQ29udHJvbBIaCgZhY3Rpb24YASABKA4yCi53Zi5BY3Rpb24SEAoDcG9zGAIgASgBSACIAQFCBgoEX3BvcyI3CgVSZWFjdBISCgptZXNzYWdlX2lkGAEgASgJEgsKA3RhZxgCIAEoCRINCgVlbW9qaRgDIAEoDCLeAwoNU2VydmVyTWVzc2FnZRIYCgRwb25nGAEgASgLMggud2YuUG9uZ0gAEhwKBmpvaW5lZBgCIAEoCzIKLndmLkpvaW5lZEgAEh0KBXVzZXJzGAMgASgLMgwud2YuVXNlckxpc3RIABIfCgRjaGF0GAQgASgLMg8ud2YuQ2hhdE1lc3NhZ2VIABIiCgZzeXN0ZW0YBSABKAsyEC53Zi5TeXN0ZW1Ob3RpY2VIABImCghwbGF5YmFjaxgGIAEoCzISLndmLlBsYXliYWNrVXBkYXRlSAASIAoFZXJyb3IYByABKAsyDy53Zi5FcnJvck5vdGljZUgAEiYKCHJlYWN0aW9uGAggASgLMhIud2YuUmVhY3Rpb25VcGRhdGVIABIeCgRhdXRoGAkgASgLMg4ud2YuQXV0aFJlc3VsdEgAEiMKBmludml0ZRgKIAEoCzIRLndmLkludml0ZUNyZWF0ZWRIABItCg9oaXN0b3J5X2NsZWFyZWQYCyABKAsyEi53Zi5IaXN0b3J5Q2xlYXJlZEgAEh0KBWZpbGVzGAwgASgLMgwud2YuRmlsZUxpc3RIABIlCgtmaWxlX3NpZ25lZBgNIAEoCzIOLndmLkZpbGVTaWduZWRIAEIFCgNtc2ciHAoOSGlzdG9yeUNsZWFyZWQSCgoCYnkYASABKAkiNwoKU2VydmVyRmlsZRIMCgRuYW1lGAEgASgJEgwKBHNpemUYAiABKAESDQoFbXRpbWUYAyABKAEiOgoIRmlsZUxpc3QSDwoHZW5hYmxlZBgBIAEoCBIdCgVmaWxlcxgCIAMoCzIOLndmLlNlcnZlckZpbGUiRwoKRmlsZVNpZ25lZBIMCgRuYW1lGAEgASgJEgsKA3VybBgCIAEoCRIPCgdleHBpcmVzGAMgASgBEg0KBWVycm9yGAQgASgJIlYKCkF1dGhSZXN1bHQSCgoCb2sYASABKAgSDQoFdG9rZW4YAiABKAkSEAoIcmVxdWlyZWQYAyABKAgSDQoFZXJyb3IYBCABKAkSDAoEcm9vbRgFIAEoCSIyCg1JbnZpdGVDcmVhdGVkEg0KBXRva2VuGAEgASgJEhIKCmV4cGlyZXNfYXQYAiABKAEiHgoEUG9uZxIKCgJjdBgBIAEoARIKCgJzdBgCIAEoASKrAQoGSm9pbmVkEhUKA3lvdRgBIAEoCzIILndmLlVzZXISFwoFdXNlcnMYAiADKAsyCC53Zi5Vc2VyEiAKB2hpc3RvcnkYAyADKAsyDy53Zi5DaGF0TWVzc2FnZRIeCghwbGF5YmFjaxgEIAEoCzIMLndmLlBsYXliYWNrEhcKBWtub3duGAUgAygLMggud2YuVXNlchIWCg5nb29nbGVfYXBpX2tleRgGIAEoCSIjCghVc2VyTGlzdBIXCgV1c2VycxgBIAMoCzIILndmLlVzZXIijQEKDFN5c3RlbU5vdGljZRIjCgRraW5kGAEgASgOMhUud2YuU3lzdGVtTm90aWNlLktpbmQSDwoHdXNlcl9pZBgCIAEoCRIKCgJ0cxgDIAEoASI7CgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABINCglLSU5EX0pPSU4QARIOCgpLSU5EX0xFQVZFEAIiWAoOUGxheWJhY2tVcGRhdGUSHgoIcGxheWJhY2sYASABKAsyDC53Zi5QbGF5YmFjaxIKCgJieRgCIAEoCRIaCgZhY3Rpb24YAyABKA4yCi53Zi5BY3Rpb24iRQoOUmVhY3Rpb25VcGRhdGUSEgoKbWVzc2FnZV9pZBgBIAEoCRIfCglyZWFjdGlvbnMYAiADKAsyDC53Zi5SZWFjdGlvbiIbCgtFcnJvck5vdGljZRIMCgRjb2RlGAEgASgJKmcKBkFjdGlvbhIWChJBQ1RJT05fVU5TUEVDSUZJRUQQABIPCgtBQ1RJT05fUExBWRABEhAKDEFDVElPTl9QQVVTRRACEg8KC0FDVElPTl9TRUVLEAMSEQoNQUNUSU9OX1NPVVJDRRAEYgZwcm90bzM");
 
 /**
  * Describes the message wf.User.
@@ -53,122 +53,157 @@ export const ClearHistorySchema = /*@__PURE__*/
   messageDesc(file_room, 5);
 
 /**
+ * Describes the message wf.ListFiles.
+ * Use `create(ListFilesSchema)` to create a new message.
+ */
+export const ListFilesSchema = /*@__PURE__*/
+  messageDesc(file_room, 6);
+
+/**
+ * Describes the message wf.SignFile.
+ * Use `create(SignFileSchema)` to create a new message.
+ */
+export const SignFileSchema = /*@__PURE__*/
+  messageDesc(file_room, 7);
+
+/**
  * Describes the message wf.Auth.
  * Use `create(AuthSchema)` to create a new message.
  */
 export const AuthSchema = /*@__PURE__*/
-  messageDesc(file_room, 6);
+  messageDesc(file_room, 8);
 
 /**
  * Describes the message wf.CreateInvite.
  * Use `create(CreateInviteSchema)` to create a new message.
  */
 export const CreateInviteSchema = /*@__PURE__*/
-  messageDesc(file_room, 7);
+  messageDesc(file_room, 9);
 
 /**
  * Describes the message wf.Ping.
  * Use `create(PingSchema)` to create a new message.
  */
 export const PingSchema = /*@__PURE__*/
-  messageDesc(file_room, 8);
+  messageDesc(file_room, 10);
 
 /**
  * Describes the message wf.Join.
  * Use `create(JoinSchema)` to create a new message.
  */
 export const JoinSchema = /*@__PURE__*/
-  messageDesc(file_room, 9);
+  messageDesc(file_room, 11);
 
 /**
  * Describes the message wf.SendChat.
  * Use `create(SendChatSchema)` to create a new message.
  */
 export const SendChatSchema = /*@__PURE__*/
-  messageDesc(file_room, 10);
+  messageDesc(file_room, 12);
 
 /**
  * Describes the message wf.SetSource.
  * Use `create(SetSourceSchema)` to create a new message.
  */
 export const SetSourceSchema = /*@__PURE__*/
-  messageDesc(file_room, 11);
+  messageDesc(file_room, 13);
 
 /**
  * Describes the message wf.Control.
  * Use `create(ControlSchema)` to create a new message.
  */
 export const ControlSchema = /*@__PURE__*/
-  messageDesc(file_room, 12);
+  messageDesc(file_room, 14);
 
 /**
  * Describes the message wf.React.
  * Use `create(ReactSchema)` to create a new message.
  */
 export const ReactSchema = /*@__PURE__*/
-  messageDesc(file_room, 13);
+  messageDesc(file_room, 15);
 
 /**
  * Describes the message wf.ServerMessage.
  * Use `create(ServerMessageSchema)` to create a new message.
  */
 export const ServerMessageSchema = /*@__PURE__*/
-  messageDesc(file_room, 14);
+  messageDesc(file_room, 16);
 
 /**
  * Describes the message wf.HistoryCleared.
  * Use `create(HistoryClearedSchema)` to create a new message.
  */
 export const HistoryClearedSchema = /*@__PURE__*/
-  messageDesc(file_room, 15);
+  messageDesc(file_room, 17);
+
+/**
+ * Describes the message wf.ServerFile.
+ * Use `create(ServerFileSchema)` to create a new message.
+ */
+export const ServerFileSchema = /*@__PURE__*/
+  messageDesc(file_room, 18);
+
+/**
+ * Describes the message wf.FileList.
+ * Use `create(FileListSchema)` to create a new message.
+ */
+export const FileListSchema = /*@__PURE__*/
+  messageDesc(file_room, 19);
+
+/**
+ * Describes the message wf.FileSigned.
+ * Use `create(FileSignedSchema)` to create a new message.
+ */
+export const FileSignedSchema = /*@__PURE__*/
+  messageDesc(file_room, 20);
 
 /**
  * Describes the message wf.AuthResult.
  * Use `create(AuthResultSchema)` to create a new message.
  */
 export const AuthResultSchema = /*@__PURE__*/
-  messageDesc(file_room, 16);
+  messageDesc(file_room, 21);
 
 /**
  * Describes the message wf.InviteCreated.
  * Use `create(InviteCreatedSchema)` to create a new message.
  */
 export const InviteCreatedSchema = /*@__PURE__*/
-  messageDesc(file_room, 17);
+  messageDesc(file_room, 22);
 
 /**
  * Describes the message wf.Pong.
  * Use `create(PongSchema)` to create a new message.
  */
 export const PongSchema = /*@__PURE__*/
-  messageDesc(file_room, 18);
+  messageDesc(file_room, 23);
 
 /**
  * Describes the message wf.Joined.
  * Use `create(JoinedSchema)` to create a new message.
  */
 export const JoinedSchema = /*@__PURE__*/
-  messageDesc(file_room, 19);
+  messageDesc(file_room, 24);
 
 /**
  * Describes the message wf.UserList.
  * Use `create(UserListSchema)` to create a new message.
  */
 export const UserListSchema = /*@__PURE__*/
-  messageDesc(file_room, 20);
+  messageDesc(file_room, 25);
 
 /**
  * Describes the message wf.SystemNotice.
  * Use `create(SystemNoticeSchema)` to create a new message.
  */
 export const SystemNoticeSchema = /*@__PURE__*/
-  messageDesc(file_room, 21);
+  messageDesc(file_room, 26);
 
 /**
  * Describes the enum wf.SystemNotice.Kind.
  */
 export const SystemNotice_KindSchema = /*@__PURE__*/
-  enumDesc(file_room, 21, 0);
+  enumDesc(file_room, 26, 0);
 
 /**
  * @generated from enum wf.SystemNotice.Kind
@@ -181,21 +216,21 @@ export const SystemNotice_Kind = /*@__PURE__*/
  * Use `create(PlaybackUpdateSchema)` to create a new message.
  */
 export const PlaybackUpdateSchema = /*@__PURE__*/
-  messageDesc(file_room, 22);
+  messageDesc(file_room, 27);
 
 /**
  * Describes the message wf.ReactionUpdate.
  * Use `create(ReactionUpdateSchema)` to create a new message.
  */
 export const ReactionUpdateSchema = /*@__PURE__*/
-  messageDesc(file_room, 23);
+  messageDesc(file_room, 28);
 
 /**
  * Describes the message wf.ErrorNotice.
  * Use `create(ErrorNoticeSchema)` to create a new message.
  */
 export const ErrorNoticeSchema = /*@__PURE__*/
-  messageDesc(file_room, 24);
+  messageDesc(file_room, 29);
 
 /**
  * Describes the enum wf.Action.
