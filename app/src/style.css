@@ -2066,7 +2066,11 @@ input[type='range']:focus {
 :lang(fa) body,
 :lang(fa) input,
 :lang(fa) button,
-:lang(fa) select {
+:lang(fa) select,
+:lang(ar) body,
+:lang(ar) input,
+:lang(ar) button,
+:lang(ar) select {
   font-family: 'Vazirmatn', 'Segoe UI', Tahoma, 'Noto Sans Arabic', var(--font);
 }
 

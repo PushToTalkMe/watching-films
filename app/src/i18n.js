@@ -1,4 +1,4 @@
-// UI localization: English (default), Русский, فارسی (right-to-left).
+// UI localization: English (default), Русский, فارسی and العربية (both right-to-left).
 // Static markup uses data-i18n / data-i18n-placeholder / data-i18n-aria / data-i18n-title;
 // code uses t('key', { param }).
 
@@ -6,6 +6,7 @@ export const LANGUAGES = {
   en: { label: 'English', dir: 'ltr', locale: 'en-US' },
   ru: { label: 'Русский', dir: 'ltr', locale: 'ru-RU' },
   fa: { label: 'فارسی', dir: 'rtl', locale: 'fa-IR' },
+  ar: { label: 'العربية', dir: 'rtl', locale: 'ar' },
 };
 const DEFAULT_LANG = 'en';
 const STORAGE_KEY = 'lang';
@@ -462,6 +463,157 @@ const dict = {
     'chat.clearConfirm': 'همهٔ پیام‌های این اتاق برای همه حذف شود؟',
     'sys.historyCleared': 'سازندهٔ اتاق تاریخچهٔ گفتگو را پاک کرد',
     'err.owner_only_clear': 'فقط سازندهٔ اتاق می‌تواند تاریخچه را پاک کند',
+  },
+
+  ar: {
+    'lang.label': 'اللغة',
+    'common.back': 'رجوع',
+    'common.continue': 'متابعة',
+    'common.close': 'إغلاق',
+    'common.cancel': 'إلغاء',
+
+    'connecting.title': 'جارٍ الاتصال بالخادم…',
+    'connecting.sub': 'لحظة من فضلك',
+    'connecting.retry': 'الخادم غير متاح، تتم إعادة المحاولة…',
+
+    'password.title': 'الدخول بالدعوة فقط',
+    'password.sub': 'أدخل كلمة مرور الدخول إلى PushToWatch',
+    'password.placeholder': 'كلمة المرور',
+    'password.haveInvite': 'لديّ دعوة',
+
+    'invite.title': 'الانضمام بدعوة',
+    'invite.sub': 'الصق رابط الدعوة أو رمزها الذي وصلك',
+    'invite.placeholder': 'رابط الدعوة أو رمزها',
+
+    'name.title': 'ما اسمك؟',
+    'name.sub': 'سيراه أعضاء الغرفة',
+    'name.placeholder': 'مثلًا: أحمد',
+
+    'choice.greeting': 'مرحبًا، {name}!',
+    'choice.changeName': 'تغيير الاسم',
+    'choice.create': 'إنشاء غرفة',
+    'choice.createSub': 'غرفة خاصة جديدة',
+    'choice.join': 'انضمام',
+    'choice.joinSub': 'برمز أو رابط',
+    'choice.resume': 'العودة إلى آخر غرفة',
+
+    'join.title': 'الانضمام إلى غرفة',
+    'join.sub': 'الصق رمز الغرفة أو رابطها',
+    'join.placeholder': 'رمز الغرفة',
+    'join.submit': 'دخول',
+
+    'lobby.e2e': 'الرسائل محمية بتشفير تام بين الطرفين',
+
+    'room.label': 'الغرفة',
+    'room.copyCode': 'نسخ رمز الغرفة',
+    'room.invite': 'دعوة',
+    'room.chooseMovie': 'اختيار فيلم',
+    'room.leave': 'مغادرة الغرفة',
+    'room.members': 'الأعضاء',
+    'room.owner': 'منشئ الغرفة',
+    'room.you': '(أنت)',
+
+    'conn.online': 'متصل',
+    'conn.connecting': 'جارٍ الاتصال…',
+    'conn.offline': 'غير متصل',
+    'conn.offlineTitle': 'لا يوجد اتصال، جارٍ إعادة الاتصال…',
+
+    'player.ownerTitle': 'لم يتم اختيار فيلم بعد',
+    'player.ownerSub': 'الصق رابط ملف من Google Drive',
+    'player.guestTitle': 'في انتظار الفيلم',
+    'player.guestSub': 'سيشغّل منشئ الغرفة الفيلم قريبًا',
+    'player.unlock': 'اضغط للانضمام إلى المشاهدة',
+    'player.loading': 'جارٍ التحميل',
+    'player.seek': 'التقديم والترجيع',
+    'player.play': 'تشغيل',
+    'player.pause': 'إيقاف مؤقت',
+    'player.mute': 'كتم الصوت',
+    'player.unmute': 'تشغيل الصوت',
+    'player.volume': 'مستوى الصوت',
+    'player.chatToggle': 'إظهار الدردشة أو إخفاؤها',
+    'player.fullscreen': 'ملء الشاشة',
+    'player.exitFullscreen': 'الخروج من ملء الشاشة',
+    'player.videoError': 'تعذّر تحميل الفيديو. تحقّق من صلاحية الوصول إلى الملف ومن صيغته (MP4، H.264).',
+
+    'chat.title': 'الدردشة',
+    'chat.count': 'في الغرفة: {n}',
+    'chat.placeholder': 'اكتب رسالة…',
+    'chat.emoji': 'الرموز التعبيرية',
+    'chat.send': 'إرسال',
+    'chat.decryptFailed': '🔒 تعذّر فك تشفير هذه الرسالة',
+    'chat.unknown': 'مجهول',
+    'chat.reactions': 'التفاعلات',
+    'chat.reactWith': 'تفاعل بـ {emoji}',
+    'chat.moreReactions': 'المزيد من التفاعلات',
+    'chat.addReaction': 'إضافة تفاعل',
+    'chat.react': 'تفاعل',
+
+    'sys.joined': 'انضم {name}',
+    'sys.youJoined': 'انضممت إلى الغرفة',
+    'sys.left': 'غادر {name}',
+    'sys.started': 'شغّل {name} فيلمًا جديدًا',
+    'sys.youStarted': 'شغّلت فيلمًا جديدًا',
+
+    'source.title': 'اختيار فيلم',
+    'source.label': 'رابط ملف Google Drive',
+    'source.hint1': 'صلاحية الوصول إلى الملف: «أي شخص لديه الرابط»',
+    'source.hint2': 'الصيغة: MP4 ‏(H.264 + AAC)',
+    'source.hint3': 'يمكن أيضًا استخدام رابط مباشر لملف ‎.mp4',
+    'source.submit': 'تشغيل للجميع',
+    'source.empty': 'الرابط فارغ',
+    'source.invalid': 'لا يبدو هذا رابط Google Drive ولا رابطًا مباشرًا لفيديو',
+    'source.noApiKey': 'لم يتم ضبط GOOGLE_API_KEY على الخادم، لذا روابط Google Drive غير متاحة',
+    'source.decryptFailed': 'تعذّر فك تشفير رابط الفيلم',
+
+    'inviteDlg.title': 'دعوة إلى الغرفة',
+    'inviteDlg.sub': 'أرسل هذا الرابط إلى شخص واحد. يعمل مرة واحدة فقط وتنتهي صلاحيته بعد 24 ساعة.',
+    'inviteDlg.appNote': 'اطلب منه لصقه في التطبيق ضمن «لديّ دعوة».',
+    'inviteDlg.creating': 'جارٍ إنشاء الرابط…',
+    'inviteDlg.copy': 'نسخ الرابط',
+    'inviteDlg.share': 'مشاركة',
+    'inviteDlg.new': 'رابط جديد',
+    'inviteDlg.copied': 'تم نسخ رابط الدعوة',
+    'inviteDlg.shareText': 'انضم إليّ في PushToWatch',
+
+    'toast.copiedCode': 'تم نسخ رمز الغرفة',
+    'toast.copiedLink': 'تم نسخ رابط الغرفة',
+    'toast.copyPrompt': 'انسخ:',
+    'toast.noConnection': 'لا يوجد اتصال',
+
+    'err.enterPassword': 'أدخل كلمة المرور',
+    'err.noServer': 'لا يوجد اتصال بالخادم',
+    'err.enterName': 'أدخل اسمك',
+    'err.badCode': 'رمز الغرفة مكوّن من 38 حرفًا، يُرجى التحقق منه',
+    'err.badInvite': 'لا يبدو هذا دعوة',
+    'err.cryptoUnavailable': 'التشفير غير متاح: افتح PushToWatch عبر HTTPS أو من التطبيق',
+    'err.bad_room': 'رمز الغرفة غير صالح',
+    'err.bad_name': 'الاسم غير صالح',
+    'err.auth_required': 'كلمة مرور الدخول مطلوبة',
+    'err.room_only': 'دعوتك صالحة لغرفة واحدة فقط',
+    'err.bad_source': 'الفيلم غير صالح',
+    'err.owner_only_source': 'منشئ الغرفة فقط يمكنه اختيار الفيلم',
+    'err.owner_only_control': 'منشئ الغرفة فقط يتحكم في التشغيل',
+    'err.owner_only_invite': 'منشئ الغرفة فقط يمكنه إرسال الدعوات',
+    'err.wrong_password': 'كلمة المرور غير صحيحة',
+    'err.too_many_attempts': 'محاولات كثيرة جدًا. يُرجى الانتظار دقيقة',
+    'err.invite_invalid': 'هذه الدعوة استُخدمت من قبل أو انتهت صلاحيتها',
+
+    'emoji.recent': 'الأخيرة',
+    'emoji.smileys': 'الوجوه',
+    'emoji.gestures': 'الإيماءات',
+    'emoji.hearts': 'القلوب',
+    'emoji.movie': 'أفلام وطعام',
+    'emoji.misc': 'متنوعة',
+    'emoji.flags': 'الأعلام',
+
+    'privacy.remember': 'تذكّر آخر غرفة على هذا الجهاز',
+    'privacy.wipe': 'مسح البيانات من هذا الجهاز',
+    'privacy.wipeConfirm':
+      'هل تريد مسح تسجيل الدخول المحفوظ والاسم والغرف من هذا الجهاز؟ ستفقد أيضًا التحكم في الغرف التي أُنشئت عليه.',
+    'chat.clear': 'مسح سجل الدردشة',
+    'chat.clearConfirm': 'حذف جميع رسائل هذه الغرفة لدى الجميع؟',
+    'sys.historyCleared': 'مسح منشئ الغرفة سجل الدردشة',
+    'err.owner_only_clear': 'منشئ الغرفة فقط يمكنه مسح السجل',
   },
 };
 
