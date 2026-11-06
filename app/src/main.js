@@ -734,8 +734,50 @@ dialog.addEventListener('click', (e) => e.target === dialog && dialog.close('can
 
 function togglePlay() {
   if (!player.pb.src || !isOwner) return;
+  stopWaitingForOwner(); // an explicit play/pause overrides the automatic wait
   net.send('control', { action: player.pb.playing ? Action.PAUSE : Action.PLAY, pos: player.expected() });
 }
+
+// ---------- The room waits while the creator's video is loading ----------
+// The room's timeline runs on the server clock. If the creator's own video stalls (e.g. after
+// a seek into a part of the file Drive hasn't delivered yet), the creator would fall behind
+// their own room and everyone else would run ahead. So the creator's app pauses the room at
+// the creator's position while loading and resumes from there once playback can continue.
+
+const OWNER_STALL_MS = 1500; // short hiccups don't pause everyone
+let ownerStallTimer = null;
+let waitingForOwner = false; // we paused the room because our video is loading
+
+function stopWaitingForOwner() {
+  clearTimeout(ownerStallTimer);
+  waitingForOwner = false;
+}
+
+video.addEventListener('waiting', () => {
+  if (!isOwner || !player.pb.playing || waitingForOwner || video.ended) return;
+  clearTimeout(ownerStallTimer);
+  ownerStallTimer = setTimeout(() => {
+    if (!isOwner || !player.pb.playing || video.readyState >= 3 || video.ended) return;
+    waitingForOwner = true;
+    net.send('control', { action: Action.PAUSE, pos: video.currentTime });
+  }, OWNER_STALL_MS);
+});
+
+function resumeIfOwnerReady() {
+  if (!waitingForOwner) return;
+  if (!isOwner) return stopWaitingForOwner();
+  if (video.seeking || video.readyState < 3) return;
+  waitingForOwner = false;
+  if (!player.pb.playing) net.send('control', { action: Action.PLAY, pos: video.currentTime });
+}
+for (const ev of ['canplay', 'canplaythrough', 'playing']) {
+  video.addEventListener(ev, () => {
+    clearTimeout(ownerStallTimer);
+    resumeIfOwnerReady();
+  });
+}
+// "canplay" doesn't fire again if loading finished right as we paused: check periodically too.
+setInterval(resumeIfOwnerReady, 500);
 
 $('play').onclick = togglePlay;
 

@@ -5,6 +5,10 @@
 // lands in undownloaded data again — an endless "seek → buffer → behind → seek" loop.
 // So: small drift is corrected by playback speed, seeks are rare (cooldown), never issued
 // while a seek is in progress, and aim ahead by the measured time it takes to load.
+// If a seek into undownloaded data still didn't land in sync (loading took even longer),
+// such seeks are counterproductive right now — each one throws away the download in progress.
+// They are then suspended for a growing period (15 s → 30 s → … → 2 min) and the player
+// catches up by speed instead, keeping one uninterrupted download.
 
 const PAUSED_DRIFT = 0.3; // s — paused: align exactly beyond this
 const SOFT_DRIFT = 0.15; // s — playing: adjust speed beyond this
@@ -15,7 +19,9 @@ const MAX_RATE_DELTA = 0.2; // ±20 %, pitch is preserved by the browser
 const SEEK_COOLDOWN_MS = 5000; // at most one corrective seek per 5 s
 const LOAD_TIME_INIT = 1.5; // s — initial guess of "seek until playable"
 const LOAD_TIME_MIN = 0.3;
-const LOAD_TIME_MAX = 8;
+const LOAD_TIME_MAX = 15;
+const SUSPEND_FIRST_MS = 15_000; // after a seek that didn't help
+const SUSPEND_MAX_MS = 120_000;
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
@@ -30,6 +36,9 @@ export class SyncPlayer extends EventTarget {
     this.lastSeekAt = 0;
     this.loadStartedAt = 0; // set when a seek had to download data
     this.loadTime = LOAD_TIME_INIT; // measured: seek into undownloaded data → playable
+    this.loadingSeek = false; // a seek into undownloaded data is waiting for its verdict
+    this.suspendMs = 0; // current suspension length for such seeks (0 = not suspended)
+    this.suspendUntil = 0;
     setInterval(() => this.tick(), 500);
     video.addEventListener('loadedmetadata', () => this.tick());
     video.addEventListener('canplay', () => {
@@ -67,8 +76,9 @@ export class SyncPlayer extends EventTarget {
         this.video.load();
       }
     }
-    // A command from the room (seek / pause / play) may correct right away.
+    // A command from the room (seek / pause / play) is always followed right away.
     this.lastSeekAt = 0;
+    this.suspendUntil = 0;
     this.tick();
   }
 
@@ -92,7 +102,10 @@ export class SyncPlayer extends EventTarget {
     const v = this.video;
     let pos = target;
     if (!this.#isBuffered(target)) {
-      if (this.pb.playing) pos = target + this.loadTime;
+      if (this.pb.playing) {
+        pos = target + this.loadTime;
+        this.loadingSeek = true;
+      }
       this.loadStartedAt = performance.now();
     }
     const d = v.duration;
@@ -102,8 +115,22 @@ export class SyncPlayer extends EventTarget {
     this.lastSeekAt = performance.now();
   }
 
-  #canSeek() {
-    return performance.now() - this.lastSeekAt > SEEK_COOLDOWN_MS;
+  /** May we jump to `target` now? Jumps within downloaded data are cheap and always fine. */
+  #canSeek(target) {
+    const now = performance.now();
+    if (now - this.lastSeekAt <= SEEK_COOLDOWN_MS) return false;
+    return this.#isBuffered(target) || now >= this.suspendUntil;
+  }
+
+  /** Verdict on the last seek into undownloaded data, once playback can continue. */
+  #judgeLoadingSeek(diff) {
+    if (!this.loadingSeek) return;
+    this.loadingSeek = false;
+    if (Math.abs(diff) > HARD_SEEK) {
+      // Loading took longer than we aimed ahead: seeking again would only restart it.
+      this.suspendMs = this.suspendMs ? Math.min(this.suspendMs * 2, SUSPEND_MAX_MS) : SUSPEND_FIRST_MS;
+      this.suspendUntil = performance.now() + this.suspendMs;
+    }
   }
 
   #play() {
@@ -140,14 +167,17 @@ export class SyncPlayer extends EventTarget {
     if (v.paused) {
       if (this.blocked) return;
       // Starting / resuming: line up first (cheap if the data is there), then play once.
-      if (Math.abs(diff) > SOFT_DRIFT && (this.#isBuffered(target) || this.#canSeek())) this.#seekTo(target);
+      if (Math.abs(diff) > SOFT_DRIFT && this.#canSeek(target)) this.#seekTo(target);
       this.#play();
       return;
     }
 
     if (v.readyState < 3) return; // buffering — seeking now would only restart the download
 
-    if (Math.abs(diff) > HARD_SEEK && this.#canSeek()) {
+    this.#judgeLoadingSeek(diff);
+    if (Math.abs(diff) < SOFT_DRIFT) this.suspendMs = 0; // in sync again: forget past failures
+
+    if (Math.abs(diff) > HARD_SEEK && this.#canSeek(target)) {
       this.#seekTo(target);
     } else if (Math.abs(diff) > SOFT_DRIFT) {
       const delta = clamp(-diff * RATE_GAIN, -MAX_RATE_DELTA, MAX_RATE_DELTA);
