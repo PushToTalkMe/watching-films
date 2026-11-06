@@ -6,14 +6,43 @@ const GROUP_WINDOW_MS = 3 * 60 * 1000;
 const FRESH_MS = 8000; // how long a new message stays visible over the video in fullscreen
 const LONG_PRESS_MS = 450;
 
+// A fixed set of clearly distinct hues (red, orange, amber, green, teal, sky, blue, violet,
+// purple, pink): picking any hue on the wheel often gives near-identical greens.
+const AVATAR_HUES = [355, 22, 42, 140, 172, 198, 222, 258, 285, 322];
+
+/** Stable avatar hue for a user id. */
 export function avatarHue(id) {
   let h = 0;
   for (const ch of String(id)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  return h % 360;
+  return AVATAR_HUES[h % AVATAR_HUES.length];
 }
 
 export function initials(name) {
   return [...String(name).trim()][0]?.toUpperCase() || '?';
+}
+
+const MAX_REACTOR_AVATARS = 3;
+
+/** Small stacked avatars of the people who reacted (instead of a bare count). */
+function reactorAvatars(r) {
+  const stack = document.createElement('span');
+  stack.className = 'rx-avatars';
+  stack.setAttribute('aria-hidden', 'true');
+  r.userIds.slice(0, MAX_REACTOR_AVATARS).forEach((id, i) => {
+    const a = document.createElement('span');
+    a.className = 'rx-avatar';
+    a.style.setProperty('--hue', avatarHue(id));
+    a.textContent = initials(r.names[i] || '?');
+    stack.append(a);
+  });
+  const rest = r.userIds.length - MAX_REACTOR_AVATARS;
+  if (rest > 0) {
+    const more = document.createElement('span');
+    more.className = 'rx-more';
+    more.textContent = `+${rest}`;
+    stack.append(more);
+  }
+  return stack;
 }
 
 const fmtTime = (ts) => new Date(ts).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -269,10 +298,7 @@ export class Chat {
         const e = document.createElement('span');
         e.className = 'rx-emoji';
         e.textContent = r.emoji;
-        const n = document.createElement('span');
-        n.className = 'rx-count';
-        n.textContent = r.userIds.length;
-        b.append(e, n);
+        b.append(e, reactorAvatars(r));
         return b;
       }),
     );
