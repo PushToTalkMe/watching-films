@@ -148,6 +148,8 @@ const roomBody = $('room-body');
 const net = new Net();
 const video = $('video');
 const player = new SyncPlayer(video, net);
+// Dev-only hook for sync tests (stripped from production builds).
+if (import.meta.env.DEV) window.__ptw = { player, video };
 const picker = new EmojiPicker($('emoji-picker'));
 
 let keys = null; // room crypto (see shared/crypto.js) while in a room
