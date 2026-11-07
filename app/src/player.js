@@ -1,26 +1,22 @@
 // Keeps the local <video> aligned with the room's shared playback state.
 //
-// The hard part is a slow network: seeking into a part of the file that isn't downloaded
-// yet stalls playback while the room's timeline keeps moving. Seeking again at that point
-// lands in undownloaded data again — an endless "seek → buffer → behind → seek" loop.
-// So: small drift is corrected by playback speed, seeks are rare (cooldown), never issued
-// while a seek is in progress, and aim ahead by the measured time it takes to load.
-// If a seek into undownloaded data still didn't land in sync (loading took even longer),
-// such seeks are counterproductive right now — each one throws away the download in progress.
-// They are then suspended for a growing period (15 s → 30 s → … → 2 min) and the player
-// catches up by speed instead, keeping one uninterrupted download.
+// Priority: smooth playback over perfect sync. A drift of up to SYNC_TOLERANCE seconds is
+// left alone — no speed tricks (each playbackRate change makes Safari on iPhone stutter) and
+// no seeks (each seek rebuffers). Only a larger drift is fixed, by one jump.
+//
+// Seeking into a part of the file that isn't downloaded yet stalls playback while the room's
+// timeline keeps moving; seeking again would land in undownloaded data again — an endless
+// "seek → buffer → behind → seek" loop. So jumps are rare (cooldown), never issued while a seek
+// is in progress, and aim ahead by the measured load time. If such a jump still didn't land
+// within tolerance, further ones are suspended for a growing period (15 s → … → 2 min).
 
-const PAUSED_DRIFT = 0.3; // s — paused: align exactly beyond this
-const SOFT_DRIFT = 0.15; // s — playing: adjust speed beyond this
-const HARD_SEEK = 3; // s — playing: jump only beyond this
-const RATE_GAIN = 0.3; // speed change per second of drift (error halves in ~2 s)
-const MIN_RATE_DELTA = 0.03;
-const MAX_RATE_DELTA = 0.2; // ±20 %, pitch is preserved by the browser
-const SEEK_COOLDOWN_MS = 5000; // at most one corrective seek per 5 s
+const SYNC_TOLERANCE = 3; // s — drift that is simply accepted
+const PAUSED_DRIFT = 0.3; // s — while paused, align exactly (nothing plays, so it's free)
+const SEEK_COOLDOWN_MS = 5000; // at most one corrective jump per 5 s
 const LOAD_TIME_INIT = 1.5; // s — initial guess of "seek until playable"
 const LOAD_TIME_MIN = 0.3;
 const LOAD_TIME_MAX = 15;
-const SUSPEND_FIRST_MS = 15_000; // after a seek that didn't help
+const SUSPEND_FIRST_MS = 15_000; // after a jump that didn't help
 const SUSPEND_MAX_MS = 120_000;
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -32,9 +28,6 @@ export class SyncPlayer extends EventTarget {
     this.net = net;
     this.pb = { src: null, playing: false, pos: 0, at: 0 };
     this.blocked = false; // autoplay blocked by the browser
-    // Set while the room waits for this (creator's) video to load: keep the element playing
-    // even though the room is paused — Safari on iPhone doesn't download a paused video.
-    this.holdLocal = false;
     this.playPending = false; // a play() call hasn't settled yet
     this.lastSeekAt = 0;
     this.loadStartedAt = 0; // set when a seek had to download data
@@ -68,7 +61,6 @@ export class SyncPlayer extends EventTarget {
     const srcChanged = playback.src !== this.pb.src;
     this.pb = { ...playback };
     if (srcChanged) {
-      this.lastSeekAt = 0;
       this.loadStartedAt = 0;
       this.playPending = false;
       if (playback.src) {
@@ -114,7 +106,6 @@ export class SyncPlayer extends EventTarget {
     const d = v.duration;
     if (Number.isFinite(d)) pos = Math.min(pos, Math.max(0, d - 0.1));
     v.currentTime = Math.max(0, pos);
-    v.playbackRate = 1;
     this.lastSeekAt = performance.now();
   }
 
@@ -125,12 +116,12 @@ export class SyncPlayer extends EventTarget {
     return this.#isBuffered(target) || now >= this.suspendUntil;
   }
 
-  /** Verdict on the last seek into undownloaded data, once playback can continue. */
+  /** Verdict on the last jump into undownloaded data, once playback can continue. */
   #judgeLoadingSeek(diff) {
     if (!this.loadingSeek) return;
     this.loadingSeek = false;
-    if (Math.abs(diff) > HARD_SEEK) {
-      // Loading took longer than we aimed ahead: seeking again would only restart it.
+    if (Math.abs(diff) > SYNC_TOLERANCE) {
+      // Loading took longer than we aimed ahead: jumping again would only restart it.
       this.suspendMs = this.suspendMs ? Math.min(this.suspendMs * 2, SUSPEND_MAX_MS) : SUSPEND_FIRST_MS;
       this.suspendUntil = performance.now() + this.suspendMs;
     }
@@ -156,46 +147,33 @@ export class SyncPlayer extends EventTarget {
     const v = this.video;
     if (!this.pb.src || v.readyState < 1) return; // no metadata yet
     if (v.seeking) return; // let the current seek finish first
+    if (v.playbackRate !== 1) v.playbackRate = 1; // never changed on purpose; reset if it was
 
     const target = this.expected();
     const diff = v.currentTime - target; // > 0: ahead of the room, < 0: behind
 
-    if (!this.pb.playing && this.holdLocal) {
-      // Keep loading; only follow an explicit jump to another position.
-      v.playbackRate = 1;
-      if (Math.abs(diff) > 1) this.#seekTo(target);
-      if (v.paused && !this.blocked) this.#play();
-      return;
-    }
-
     if (!this.pb.playing) {
       if (!v.paused) v.pause();
-      v.playbackRate = 1;
       if (Math.abs(diff) > PAUSED_DRIFT) this.#seekTo(target);
       return;
     }
 
     if (v.paused) {
       if (this.blocked) return;
-      // Starting / resuming: line up first (cheap if the data is there), then play once.
-      if (Math.abs(diff) > SOFT_DRIFT && this.#canSeek(target)) this.#seekTo(target);
+      // Starting / resuming: jump only if far off, then play.
+      if (Math.abs(diff) > SYNC_TOLERANCE && this.#canSeek(target)) this.#seekTo(target);
       this.#play();
       return;
     }
 
-    if (v.readyState < 3) return; // buffering — seeking now would only restart the download
+    if (v.readyState < 3) return; // buffering — jumping now would only restart the download
 
     this.#judgeLoadingSeek(diff);
-    if (Math.abs(diff) < SOFT_DRIFT) this.suspendMs = 0; // in sync again: forget past failures
-
-    if (Math.abs(diff) > HARD_SEEK && this.#canSeek(target)) {
-      this.#seekTo(target);
-    } else if (Math.abs(diff) > SOFT_DRIFT) {
-      const delta = clamp(-diff * RATE_GAIN, -MAX_RATE_DELTA, MAX_RATE_DELTA);
-      v.playbackRate = 1 + (Math.abs(delta) < MIN_RATE_DELTA ? Math.sign(delta) * MIN_RATE_DELTA : delta);
-    } else {
-      v.playbackRate = 1;
+    if (Math.abs(diff) <= SYNC_TOLERANCE) {
+      this.suspendMs = 0; // within tolerance: forget past failures
+      return;
     }
+    if (this.#canSeek(target)) this.#seekTo(target);
   }
 
   #emit(type) {

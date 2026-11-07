@@ -845,66 +845,8 @@ dialog.addEventListener('click', (e) => e.target === dialog && dialog.close('can
 // Everyone may pause / resume for the whole room; seeking stays with the creator.
 function togglePlay() {
   if (!player.pb.src) return;
-  stopWaitingForOwner(); // an explicit play/pause overrides the automatic wait
   net.send('control', { action: player.pb.playing ? Action.PAUSE : Action.PLAY, pos: player.expected() });
 }
-
-// ---------- The room waits while the creator's video is loading ----------
-// The room's timeline runs on the server clock. If the creator's own video stalls (e.g. after
-// a seek into a part of the file Drive hasn't delivered yet), the creator would fall behind
-// their own room and everyone else would run ahead. So the creator's app pauses the room at
-// the creator's position while loading and resumes from there once playback can continue.
-
-// While waiting, the creator's own <video> keeps playing (player.holdLocal): a paused video
-// isn't downloaded by Safari on iPhone, which would wait forever. As a safety net the wait is
-// capped, after which the room resumes anyway and auto-waiting pauses for a minute.
-
-const OWNER_STALL_MS = 1500; // short hiccups don't pause everyone
-const OWNER_WAIT_MAX_MS = 10_000; // never hold everyone longer than this
-const OWNER_WAIT_COOLDOWN_MS = 60_000;
-let ownerStallTimer = null;
-let waitingForOwner = false; // we paused the room because our video is loading
-let waitStartedAt = 0;
-let noAutoWaitUntil = 0;
-
-function stopWaitingForOwner() {
-  clearTimeout(ownerStallTimer);
-  waitingForOwner = false;
-  player.holdLocal = false;
-}
-
-video.addEventListener('waiting', () => {
-  if (!isOwner || !player.pb.playing || waitingForOwner || video.ended) return;
-  if (performance.now() < noAutoWaitUntil) return;
-  clearTimeout(ownerStallTimer);
-  ownerStallTimer = setTimeout(() => {
-    if (!isOwner || !player.pb.playing || video.readyState >= 3 || video.ended) return;
-    waitingForOwner = true;
-    waitStartedAt = performance.now();
-    player.holdLocal = true;
-    net.send('control', { action: Action.PAUSE, pos: video.currentTime });
-  }, OWNER_STALL_MS);
-});
-
-function resumeIfOwnerReady() {
-  if (!waitingForOwner) return;
-  if (!isOwner) return stopWaitingForOwner();
-  const tooLong = performance.now() - waitStartedAt > OWNER_WAIT_MAX_MS;
-  if (!tooLong && (video.seeking || video.readyState < 3)) return;
-  const roomPaused = !player.pb.playing;
-  stopWaitingForOwner();
-  if (tooLong) noAutoWaitUntil = performance.now() + OWNER_WAIT_COOLDOWN_MS;
-  // Ready: continue from where our video is. Gave up: continue from where the room paused.
-  if (roomPaused) net.send('control', { action: Action.PLAY, pos: tooLong ? player.expected() : video.currentTime });
-}
-for (const ev of ['canplay', 'canplaythrough', 'playing']) {
-  video.addEventListener(ev, () => {
-    clearTimeout(ownerStallTimer);
-    resumeIfOwnerReady();
-  });
-}
-// "canplay" doesn't fire again if loading finished right as we paused: check periodically too.
-setInterval(resumeIfOwnerReady, 500);
 
 $('play').onclick = togglePlay;
 
