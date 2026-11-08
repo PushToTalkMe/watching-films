@@ -2,22 +2,25 @@
 //
 // Priority: smooth playback over perfect sync. A drift of up to SYNC_TOLERANCE seconds is
 // left alone — no speed tricks (each playbackRate change makes Safari on iPhone stutter) and
-// no seeks (each seek rebuffers). Only a larger drift is fixed, by one jump.
+// no seeks (each seek rebuffers). Only a larger drift is fixed.
 //
-// Seeking into a part of the file that isn't downloaded yet stalls playback while the room's
-// timeline keeps moving; seeking again would land in undownloaded data again — an endless
-// "seek → buffer → behind → seek" loop. So jumps are rare (cooldown), never issued while a seek
-// is in progress, and aim ahead by the measured load time. If such a jump still didn't land
-// within tolerance, further ones are suspended for a growing period (15 s → … → 2 min).
+// Catching up into a part of the file that isn't downloaded yet ("jump and hold"): we jump
+// LEAD seconds *ahead* of the room and stay paused there while the browser downloads. When
+// the room's timeline reaches our frame we start playing — in sync, with LEAD seconds of
+// data already buffered. Before, we jumped right to the room and started playing at once:
+// on a slow link that meant "jump → buffer → behind again → jump", the endless loading with
+// time skips. LEAD adapts to the measured load time, so a slow connection gets a bigger head
+// start instead of a loop.
 
 const SYNC_TOLERANCE = 3; // s — drift that is simply accepted
 const PAUSED_DRIFT = 0.3; // s — while paused, align exactly (nothing plays, so it's free)
-const SEEK_COOLDOWN_MS = 5000; // at most one corrective jump per 5 s
-const LOAD_TIME_INIT = 1.5; // s — initial guess of "seek until playable"
-const LOAD_TIME_MIN = 0.3;
-const LOAD_TIME_MAX = 15;
-const SUSPEND_FIRST_MS = 15_000; // after a jump that didn't help
-const SUSPEND_MAX_MS = 120_000;
+const SEEK_COOLDOWN_MS = 4000; // at most one corrective jump per 4 s
+const STALL_MS = 6000; // stuck loading this long while far behind → jump and hold
+const LOAD_TIME_INIT = 2; // s — initial guess of "jump → enough data to play"
+const LOAD_TIME_MAX = 30;
+const LEAD_MIN = 6; // s — head start of a jump into undownloaded data
+const LEAD_MAX = 45;
+const READY_AHEAD = 2; // s — buffered ahead of the frame to count as "loaded"
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
@@ -30,22 +33,13 @@ export class SyncPlayer extends EventTarget {
     this.blocked = false; // autoplay blocked by the browser
     this.playPending = false; // a play() call hasn't settled yet
     this.lastSeekAt = 0;
-    this.loadStartedAt = 0; // set when a seek had to download data
-    this.loadTime = LOAD_TIME_INIT; // measured: seek into undownloaded data → playable
-    this.loadingSeek = false; // a seek into undownloaded data is waiting for its verdict
-    this.suspendMs = 0; // current suspension length for such seeks (0 = not suspended)
-    this.suspendUntil = 0;
+    this.loadTime = LOAD_TIME_INIT; // measured: jump into undownloaded data → playable
+    this.holding = false; // jumped ahead, paused, waiting for the room to arrive
+    this.holdStartedAt = 0;
+    this.holdLoaded = false; // the data at the hold point has arrived
+    this.stallSince = 0;
     setInterval(() => this.tick(), 500);
-    video.addEventListener('loadedmetadata', () => this.tick());
-    video.addEventListener('canplay', () => {
-      if (this.loadStartedAt) {
-        const took = (performance.now() - this.loadStartedAt) / 1000;
-        this.loadTime = clamp(0.6 * this.loadTime + 0.4 * took, LOAD_TIME_MIN, LOAD_TIME_MAX);
-        this.loadStartedAt = 0;
-      }
-      this.tick();
-    });
-    video.addEventListener('seeked', () => this.tick());
+    for (const ev of ['loadedmetadata', 'canplay', 'seeked', 'progress']) video.addEventListener(ev, () => this.tick());
   }
 
   /** Expected position (s) right now, per room state. */
@@ -61,8 +55,8 @@ export class SyncPlayer extends EventTarget {
     const srcChanged = playback.src !== this.pb.src;
     this.pb = { ...playback };
     if (srcChanged) {
-      this.loadStartedAt = 0;
       this.playPending = false;
+      this.#setHolding(false);
       if (playback.src) {
         this.video.src = playback.src;
         this.video.load();
@@ -71,9 +65,9 @@ export class SyncPlayer extends EventTarget {
         this.video.load();
       }
     }
+    if (!playback.playing) this.#setHolding(false);
     // A command from the room (seek / pause / play) is always followed right away.
     this.lastSeekAt = 0;
-    this.suspendUntil = 0;
     this.tick();
   }
 
@@ -82,49 +76,48 @@ export class SyncPlayer extends EventTarget {
     this.tick();
   }
 
-  /** True if `t` is inside downloaded data (with a little margin to actually play). */
-  #isBuffered(t) {
+  /** Seconds of downloaded data from `t` onward (0 if `t` isn't downloaded). */
+  #bufferedAhead(t) {
     const b = this.video.buffered;
-    for (let i = 0; i < b.length; i++) if (b.start(i) <= t && t <= b.end(i) - 0.5) return true;
-    return false;
+    for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.05 && t < b.end(i)) return b.end(i) - t;
+    return 0;
   }
 
-  /**
-   * Jumps to the room's position. While playing, a jump into undownloaded data aims ahead
-   * by the expected load time, so playback resumes where the room will be by then.
-   */
-  #seekTo(target) {
+  #isBuffered(t) {
+    return this.#bufferedAhead(t) >= 0.5;
+  }
+
+  #lead() {
+    return clamp(this.loadTime * 1.5 + 3, LEAD_MIN, LEAD_MAX);
+  }
+
+  #setHolding(on) {
+    if (this.holding === on) return;
+    this.holding = on;
+    this.#emit(on ? 'hold' : 'release');
+  }
+
+  #seek(pos) {
     const v = this.video;
-    let pos = target;
-    if (!this.#isBuffered(target)) {
-      if (this.pb.playing) {
-        pos = target + this.loadTime;
-        this.loadingSeek = true;
-      }
-      this.loadStartedAt = performance.now();
-    }
     const d = v.duration;
     if (Number.isFinite(d)) pos = Math.min(pos, Math.max(0, d - 0.1));
     v.currentTime = Math.max(0, pos);
     this.lastSeekAt = performance.now();
+    this.stallSince = 0;
   }
 
-  /** May we jump to `target` now? Jumps within downloaded data are cheap and always fine. */
-  #canSeek(target) {
-    const now = performance.now();
-    if (now - this.lastSeekAt <= SEEK_COOLDOWN_MS) return false;
-    return this.#isBuffered(target) || now >= this.suspendUntil;
+  /** Fixes a big drift: a cheap jump inside downloaded data, or "jump ahead and hold". */
+  #catchUp(target) {
+    if (this.#isBuffered(target) || !this.pb.playing) return this.#seek(target);
+    if (!this.video.paused) this.video.pause();
+    this.#setHolding(true);
+    this.holdStartedAt = performance.now();
+    this.holdLoaded = false;
+    this.#seek(target + this.#lead());
   }
 
-  /** Verdict on the last jump into undownloaded data, once playback can continue. */
-  #judgeLoadingSeek(diff) {
-    if (!this.loadingSeek) return;
-    this.loadingSeek = false;
-    if (Math.abs(diff) > SYNC_TOLERANCE) {
-      // Loading took longer than we aimed ahead: jumping again would only restart it.
-      this.suspendMs = this.suspendMs ? Math.min(this.suspendMs * 2, SUSPEND_MAX_MS) : SUSPEND_FIRST_MS;
-      this.suspendUntil = performance.now() + this.suspendMs;
-    }
+  #canSeek() {
+    return performance.now() - this.lastSeekAt > SEEK_COOLDOWN_MS;
   }
 
   #play() {
@@ -143,6 +136,31 @@ export class SyncPlayer extends EventTarget {
       });
   }
 
+  /** While holding: paused at a point ahead of the room, letting the download run. */
+  #tickHold(target) {
+    const v = this.video;
+    if (!v.paused) v.pause();
+    const ahead = this.#bufferedAhead(v.currentTime);
+    if (!this.holdLoaded && ahead >= READY_AHEAD) {
+      this.holdLoaded = true;
+      const took = (performance.now() - this.holdStartedAt) / 1000;
+      this.loadTime = clamp(0.5 * this.loadTime + 0.5 * took, 0.5, LOAD_TIME_MAX);
+    }
+    const wait = v.currentTime - target; // > 0: the room hasn't reached us yet
+    if (wait > 0.15) return;
+    if (this.holdLoaded || ahead >= READY_AHEAD) {
+      this.#setHolding(false);
+      if (wait < -SYNC_TOLERANCE) this.#seek(target); // overshot a little, but the data is here
+      if (!this.blocked) this.#play();
+      return;
+    }
+    // The room passed us before the data came: the link is slower than we guessed.
+    if (wait < -SYNC_TOLERANCE) {
+      this.loadTime = clamp(Math.max(this.loadTime * 2, (performance.now() - this.holdStartedAt) / 1000), 0.5, LOAD_TIME_MAX);
+      this.#catchUp(target);
+    }
+  }
+
   tick() {
     const v = this.video;
     if (!this.pb.src || v.readyState < 1) return; // no metadata yet
@@ -154,26 +172,31 @@ export class SyncPlayer extends EventTarget {
 
     if (!this.pb.playing) {
       if (!v.paused) v.pause();
-      if (Math.abs(diff) > PAUSED_DRIFT) this.#seekTo(target);
+      if (Math.abs(diff) > PAUSED_DRIFT) this.#seek(target);
       return;
     }
 
+    if (this.holding) return this.#tickHold(target);
+
     if (v.paused) {
       if (this.blocked) return;
-      // Starting / resuming: jump only if far off, then play.
-      if (Math.abs(diff) > SYNC_TOLERANCE && this.#canSeek(target)) this.#seekTo(target);
+      // Starting / resuming: if far off, catch up (it plays on its own once in place).
+      if (Math.abs(diff) > SYNC_TOLERANCE) return this.#catchUp(target);
       this.#play();
       return;
     }
 
-    if (v.readyState < 3) return; // buffering — jumping now would only restart the download
-
-    this.#judgeLoadingSeek(diff);
-    if (Math.abs(diff) <= SYNC_TOLERANCE) {
-      this.suspendMs = 0; // within tolerance: forget past failures
+    if (v.readyState < 3) {
+      // Stuck loading. Short stalls are waited out; a long one while far behind means the
+      // download can't keep up from here — jump ahead and let it buffer.
+      const now = performance.now();
+      if (!this.stallSince) this.stallSince = now;
+      if (now - this.stallSince > STALL_MS && diff < -SYNC_TOLERANCE && this.#canSeek()) this.#catchUp(target);
       return;
     }
-    if (this.#canSeek(target)) this.#seekTo(target);
+    this.stallSince = 0;
+
+    if (Math.abs(diff) > SYNC_TOLERANCE && this.#canSeek()) this.#catchUp(target);
   }
 
   #emit(type) {

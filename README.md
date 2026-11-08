@@ -291,6 +291,12 @@ server {
         sendfile on;
         tcp_nopush on;
         sendfile_max_chunk 1m;
+        aio threads;             # чтение с диска не блокирует отдачу другим зрителям
+        # Ровная полоса для всех: первые 30 МБ (старт и перемотка) — на полной скорости,
+        # дальше не больше 5 МБ/с (~40 Мбит/с) на соединение. Это в 5–10 раз больше битрейта
+        # фильма, так что запас копится, но один зритель не забирает весь канал.
+        limit_rate_after 30m;
+        limit_rate 5m;
         add_header Cache-Control "private, no-store" always;
         add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     }

@@ -894,9 +894,13 @@ video.addEventListener('timeupdate', () => {
   $('time').textContent = `${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`;
 });
 
-video.addEventListener('waiting', () => $('buffering').classList.remove('hidden'));
-video.addEventListener('playing', () => $('buffering').classList.add('hidden'));
-video.addEventListener('canplay', () => $('buffering').classList.add('hidden'));
+const showBuffering = (on) => $('buffering').classList.toggle('hidden', !on);
+video.addEventListener('waiting', () => showBuffering(true));
+video.addEventListener('playing', () => showBuffering(false));
+video.addEventListener('canplay', () => showBuffering(player.holding));
+// Jumped ahead to catch up and waiting there for the room / the download.
+player.addEventListener('hold', () => showBuffering(true));
+player.addEventListener('release', () => showBuffering(false));
 // A server movie's signed link may expire mid-film: get a fresh one once and carry on.
 let relinkedFile = '';
 video.addEventListener('playing', () => (relinkedFile = ''));
